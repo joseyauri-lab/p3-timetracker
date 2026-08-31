@@ -17,6 +17,18 @@ Esta guía asume que nunca has usado Git. Cubre primero la puesta en marcha de e
 
 ---
 
+## 0.1 Regla de oro: un comando a la vez
+
+En Git Bash (MINGW64) sobre Windows, pegar **varias líneas de comandos juntas** a veces falla silenciosamente: la terminal no interpreta bien el pegado multilínea y aparecen caracteres de control sueltos, tipo:
+```
+bash: $'\E[200~cd': command not found
+```
+Cuando eso pasa, el comando que creías que se ejecutó (por ejemplo un `cd`) en realidad **no se ejecutó**, y los comandos siguientes corren en el lugar equivocado — esto es exactamente lo que nos pasó en la puesta en marcha de este proyecto: un `cd` fallido hizo que `git init` creara el repositorio en la carpeta de usuario en vez de en `P3-TimeTracker`.
+
+**Regla para toda esta guía y de ahí en adelante:** copia o escribe **un solo comando**, presiona Enter, espera a que termine, revisa el resultado, y recién ahí sigue con el siguiente. Nunca pegues un bloque de 2 o más líneas juntas en esta terminal.
+
+---
+
 ## 1. Instalar Git (si no lo tienes)
 
 Abre PowerShell y escribe:
@@ -39,12 +51,36 @@ Si no la tienes: github.com → "Sign up". Si ya la tienes, sigue al paso 4.
 
 ## 4. Inicializar el repo local
 
+Sigue la regla de oro (§0.1): un comando por vez, verificando cada uno antes de seguir.
+
+**4.1 — Muévete a la carpeta del proyecto** (comando 1, solo):
 ```
-cd "D:\jlye\OneDrive\PortafolioIT\P3-TimeTracker"
+cd "D:/jlye/OneDrive/PortafolioIT/P3-TimeTracker"
+```
+(Con barras `/` en vez de `\` — a Git Bash le cuesta menos pegar el camino así.)
+
+**4.2 — Confirma que quedaste en el lugar correcto ANTES de seguir** (comando 2, solo):
+```
+pwd
+```
+Tiene que mostrar algo como `/d/jlye/OneDrive/PortafolioIT/P3-TimeTracker`. Si muestra otra cosa (por ejemplo tu carpeta de usuario `/c/Users/jlye`), el `cd` no funcionó — repite el paso 4.1 antes de seguir. **No continúes al siguiente comando hasta ver la ruta correcta aquí.**
+
+**4.3 — Inicializa el repo** (comando 3, solo):
+```
 git init
+```
+
+**4.4 — Nombra la rama principal `main`** (comando 4, solo):
+```
 git branch -M main
 ```
-`git branch -M main` asegura que la rama principal se llame `main` (el estándar actual de GitHub).
+Esto asegura que la rama principal se llame `main` (el estándar actual de GitHub) en vez del viejo `master`.
+
+**4.5 — Confirma dónde quedó el repo** (opcional pero recomendable la primera vez):
+```
+git rev-parse --show-toplevel
+```
+Debe mostrar la misma ruta del paso 4.2. Si alguna vez ves que Git dice `Initialized empty Git repository in C:/Users/...` en vez de tu carpeta de proyecto, es la señal de que el `cd` falló — mira §"Errores comunes" más abajo, sección "Se inicializó el repo en el lugar equivocado", para arreglarlo sin perder nada.
 
 ## 5. Ver qué detecta Git
 
@@ -78,14 +114,25 @@ Deberías ver una línea con el commit recién hecho.
 
 ## 9. Conectar tu repo local con GitHub
 
-GitHub te muestra una URL como `https://github.com/<tu-usuario>/p3-timetracker.git`. Cópiala y ejecuta:
+GitHub te muestra una URL como `https://github.com/<tu-usuario>/p3-timetracker.git`. Cópiala y ejecuta, un comando a la vez:
 
 ```
 git remote add origin https://github.com/<tu-usuario>/p3-timetracker.git
+```
+```
 git push -u origin main
 ```
 
-La primera vez te va a pedir autenticarte (se abre el navegador, o pide usuario/token según cómo tengas configurado Git en Windows — si pide contraseña y falla, GitHub ya no acepta la contraseña de la cuenta directamente, hay que generar un Personal Access Token en Settings → Developer settings → Personal access tokens y usarlo como contraseña).
+**Qué esperar en Windows con Git for Windows (lo que realmente pasó en este proyecto):** al hacer `push` por primera vez, la terminal muestra `info: please complete authentication in your browser...` y **se abre sola una pestaña del navegador** para completar el login con GitHub (lo hace el Git Credential Manager que viene instalado junto con Git for Windows — no hay que configurar nada aparte). Después de autenticarte, esa pestaña puede quedar **en blanco** — es normal, ya cumplió su función, ciérrala sin preocuparte.
+
+**Cómo confirmar que el push funcionó de verdad** (mira la terminal, no la pestaña del navegador): busca estas líneas al final:
+```
+ * [new branch]      main -> main
+branch 'main' set up to track 'origin/main'.
+```
+Si las ves, el push fue exitoso — recarga la página del repo en GitHub para comprobarlo.
+
+Si en cambio la terminal pide usuario/contraseña directamente y la contraseña falla: GitHub ya no acepta la contraseña de la cuenta por línea de comandos, hay que generar un Personal Access Token en Settings → Developer settings → Personal access tokens y usarlo como contraseña.
 
 ## 10. Verificar
 
@@ -123,7 +170,17 @@ git commit -m "feat: agrega listado de tarjetas abiertas por tablero"
 
 ## Errores comunes de principiante (y cómo salir)
 
+- **`bash: $'\E[200~cd': command not found` (o cualquier comando con caracteres raros al pegar)** → pegaste más de una línea de una vez y la terminal no la interpretó bien (ver §0.1). El comando afectado NO se ejecutó. Escríbelo o pégalo de nuevo, solo, y confirma con `pwd` o `git status` antes de seguir.
+- **Se inicializó el repo en el lugar equivocado** (ejemplo real: `git init` mostró `Initialized empty Git repository in C:/Users/jlye/.git/` en vez de tu carpeta de proyecto — pasa cuando un `cd` falló silenciosamente por el motivo anterior y quedaste en tu carpeta de usuario). Se arregla sin perder nada, porque un repo recién creado sin commits no tiene nada que perder:
+  ```
+  rm -rf ~/.git
+  ```
+  Después repite el paso 4 completo, verificando `pwd` **antes** de `git init` esta vez.
 - **`fatal: not a git repository`** → no estás parado en la carpeta correcta, o falta el `git init`.
+- **`fatal: 'main~' is not a valid branch name` o similar, con caracteres pegados al nombre** → mismo problema de pegado multilínea que el primer punto. Vuelve a escribir el comando solo, sin nada pegado antes o después.
+- **`warning: ... LF will be replaced by CRLF ...` al hacer `git add`** → es solo una advertencia de Windows sobre finales de línea, no un error. `git add` sí funcionó, sigue normalmente al `commit`.
+- **Aparece una ventana de Windows tipo "Program Compatibility Assistant" o sobre algún `.dll` bloqueado (por ejemplo de Bonjour) justo después de un `push`** → es una notificación de seguridad de Windows sobre otro programa instalado en tu equipo, no tiene relación con Git ni con GitHub. Coincide en el tiempo, pero es independiente. Dale Cancelar y sigue revisando la terminal.
+- **Después de `git push`, se abre una pestaña del navegador y luego queda en blanco** → normal, es el login de GitHub a través del Git Credential Manager (ver paso 9). Ciérrala; lo que importa es lo que dice la terminal.
 - **Te olvidaste de algo en el commit anterior** → simplemente `git add .` + `git commit -m "..."` de nuevo. No pasa nada por hacer muchos commits chicos.
 - **Quieres deshacer cambios de un archivo antes de hacer commit** → `git restore nombre-archivo`.
 - **Te arrepentiste del mensaje del último commit y todavía no hiciste `push`** → `git commit --amend -m "nuevo mensaje"`.
