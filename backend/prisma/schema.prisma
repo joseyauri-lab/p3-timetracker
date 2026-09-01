@@ -1,0 +1,73 @@
+// Ver docs/arquitectura-y-requisitos.md §5 para la justificación de cada tabla.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+// Prisma 7: la conexión ya no se declara aquí con `url` — vive en prisma.config.ts
+// (para Migrate) y se pasa como "adapter" al construir PrismaClient en
+// src/db/prisma.ts (para la app). Ver docs/glosario-tecnico.md.
+datasource db {
+  provider = "sqlite"
+}
+
+model User {
+  id              Int      @id @default(autoincrement())
+  trelloMemberId  String   @unique @map("trello_member_id")
+  trelloUsername  String   @map("trello_username")
+  trelloToken     String   @map("trello_token") // cifrado en reposo — ver §8 del documento de arquitectura
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  timeEntries TimeEntry[]
+
+  @@map("users")
+}
+
+model BoardCache {
+  id             String    @id // id de tablero en Trello
+  name           String
+  customFieldId  String?   @map("custom_field_id") // id del Custom Field "Tiempo registrado (min)"
+  completed      Boolean   @default(false) // marcado en Fase 2
+  lastSyncedAt   DateTime? @map("last_synced_at")
+
+  cards CardCache[]
+
+  @@map("boards_cache")
+}
+
+model CardCache {
+  id                  String   @id // id de tarjeta en Trello
+  boardId             String   @map("board_id")
+  name                String
+  listName            String?  @map("list_name")
+  closed              Boolean  @default(false) // espejo directo del atributo nativo `closed` de Trello
+  accumulatedMinutes  Int      @default(0) @map("accumulated_minutes")
+  lastSyncedAt        DateTime? @map("last_synced_at")
+
+  board       BoardCache  @relation(fields: [boardId], references: [id])
+  timeEntries TimeEntry[]
+
+  @@map("cards_cache")
+}
+
+// SQLite no soporta enums nativos en Prisma, así que "tipo" se guarda como texto
+// y el conjunto de valores válidos ("contabilizado" | "actualizacion") se valida
+// en la capa de aplicación — ver src/services/timeService.ts.
+model TimeEntry {
+  id               Int       @id @default(autoincrement())
+  cardId           String    @map("card_id")
+  userId           Int       @map("user_id")
+  tipo             String
+  startedAt        DateTime? @map("started_at") // solo aplica a 'contabilizado'
+  stoppedAt        DateTime? @map("stopped_at")
+  durationMinutes  Int       @map("duration_minutes")
+  justificacion    String?   // obligatoria si tipo = 'actualizacion' (se valida en la capa de servicio)
+  syncedToTrello   Boolean   @default(false) @map("synced_to_trello")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  card CardCache @relation(fields: [cardId], references: [id])
+  user User      @relation(fields: [userId], references: [id])
+
+  @@map("time_entries")
+}

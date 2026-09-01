@@ -14,12 +14,14 @@ Registrar cuánto tiempo se dedica a cada tarjeta de Trello normalmente implica 
 
 ## Estado actual
 
-📐 **Fase de arquitectura y documentación** — el diseño técnico está cerrado, el scaffolding de código todavía no. Ver el roadmap más abajo.
+🧱 **Scaffolding listo** — estructura de `backend/` y `frontend/`, herramientas de calidad (lint, build) validadas. Falta cablear la integración real con Trello (OAuth, Custom Fields) y persistir datos con Prisma. Ver el roadmap más abajo.
 
 ## Documentación
 
 - [`docs/arquitectura-y-requisitos.md`](docs/arquitectura-y-requisitos.md) — arquitectura completa: stack, modelo de datos, integración con Trello, flujo funcional, requisitos para desarrollar.
 - [`docs/guia-git-paso-a-paso.md`](docs/guia-git-paso-a-paso.md) — guía de Git usada para poner en marcha este mismo repositorio.
+- [`docs/guia-puesta-en-marcha.md`](docs/guia-puesta-en-marcha.md) — cómo instalar Node.js y correr el backend y el frontend por primera vez, explicado paso a paso.
+- [`docs/glosario-tecnico.md`](docs/glosario-tecnico.md) — términos técnicos explicados en simple a medida que aparecen.
 
 ## Stack tecnológico (costo cero)
 
@@ -51,21 +53,39 @@ El cronómetro vive en el backend (no solo en el navegador), así que cerrar la 
 3. Se selecciona una tarjeta → se muestra el tiempo ya acumulado y dos opciones: **Contabilizar** (cronómetro en vivo) o **Actualizar** (ajuste manual + justificación obligatoria).
 4. Al detener/confirmar, Trello se actualiza: el campo de tiempo total, y un comentario de auditoría por sesión.
 
-## Poner el proyecto en marcha (próximamente)
+## Poner el proyecto en marcha
 
-El scaffolding de `backend/` y `frontend/` todavía no existe en este repositorio — esta sección se completa en cuanto esté el primer código funcional. Mientras tanto, los prerrequisitos ya conocidos son:
+Prerrequisitos: Node.js LTS, una cuenta de Trello con un tablero de prueba, y una API Key/Secret de Trello (gratis en `trello.com/app-key`).
 
-- Node.js LTS instalado.
-- Una cuenta de Trello con al menos un tablero de prueba.
-- Una API Key/Secret de Trello (gratis en `trello.com/app-key`).
+### Backend
+
+```
+cd backend
+npm install
+cp .env.example .env        # completa TRELLO_API_KEY, TRELLO_API_SECRET, ENCRYPTION_KEY
+npm run prisma:generate     # genera el cliente de Prisma a partir de prisma/schema.prisma
+npm run prisma:migrate      # crea dev.db con el modelo de datos
+npm run dev                 # http://localhost:3001 — probar con GET /health
+```
+
+### Frontend
+
+```
+cd frontend
+npm install
+cp .env.example .env        # por defecto ya apunta a http://localhost:3001
+npm run dev                 # http://localhost:5173
+```
+
+> El backend y el frontend son dos proyectos npm independientes (cada uno con su propio `package.json`), así que `npm install` se corre una vez en cada carpeta, no en la raíz del repo.
 
 ## Roadmap
 
 - [x] Definición de arquitectura y stack
 - [x] Repositorio inicializado (Git + GitHub)
-- [ ] `.gitignore`, `LICENSE`, `README` base
-- [ ] Scaffolding de `backend/` (Express + Prisma + SQLite)
-- [ ] Scaffolding de `frontend/` (Vite + React + TS)
+- [x] `.gitignore`, `LICENSE`, `README` base
+- [x] Scaffolding de `backend/` (Express + Prisma + SQLite)
+- [x] Scaffolding de `frontend/` (Vite + React + TS + Tailwind)
 - [ ] Login con Trello + listado de tableros/tarjetas
 - [ ] Cronómetro con bloqueo de UI
 - [ ] Actualización manual con justificación obligatoria
