@@ -1,0 +1,51 @@
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { apiFetch } from "../lib/api";
+import { setSession } from "../lib/session";
+
+// Trello redirige aquí después de que el usuario autoriza la app, con el
+// token en el FRAGMENTO de la URL (después del #), no en query params —
+// por eso se lee con window.location.hash y no con useSearchParams.
+// Ejemplo real: http://localhost:5173/auth/callback#token=abc123...
+export function AuthCallback() {
+  const navigate = useNavigate();
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const hash = window.location.hash; // "#token=abc123..."
+    const match = hash.match(/token=([^&]+)/);
+    const token = match?.[1];
+
+    if (!token) {
+      setError("Trello no devolvió un token. Intenta conectar de nuevo.");
+      return;
+    }
+
+    apiFetch<{ userId: string; username: string }>("/api/auth/trello/session", {
+      method: "POST",
+      body: JSON.stringify({ token }),
+    })
+      .then(({ username }) => {
+        setSession(token, username);
+        navigate("/boards", { replace: true });
+      })
+      .catch((err) => {
+        setError(err instanceof Error ? err.message : "No se pudo completar el login");
+      });
+  }, [navigate]);
+
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center gap-4">
+      {error ? (
+        <>
+          <p className="max-w-sm text-center text-red-600">{error}</p>
+          <a href="/" className="text-blue-600 underline">
+            Volver al inicio
+          </a>
+        </>
+      ) : (
+        <p className="text-gray-600">Conectando con Trello...</p>
+      )}
+    </div>
+  );
+}

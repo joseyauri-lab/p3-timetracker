@@ -131,9 +131,51 @@ cd frontend && npm run dev
 ```
 en otra.
 
+## 6. Configurar tu API Key de Trello (para el login real)
+
+Con el paso 2 y 3 la app ya corre, pero el botón "Conectar con Trello" necesita que **tu backend tenga credenciales propias** para hablar con Trello — sin esto el login no funciona.
+
+**6.1 — Crea tu API Key de Trello** (gratis, sin límite para este uso):
+1. Ve a `https://trello.com/power-ups/admin`.
+2. Clic en **"New"** (arriba a la derecha).
+3. Completa el formulario:
+   - **App name:** `TimeTracker` (o el que quieras)
+   - **Workspace:** el que uses para tus tableros de prueba
+   - **Email** y **Support contact:** tu correo
+   - **Iframe connector URL:** `https://localhost:5173` (Trello exige que empiece con `https`, aunque no lo vayamos a usar de verdad — solo valida el formato)
+   - **Author:** tu nombre
+4. Clic en **"Create"**.
+5. En el menú izquierdo, clic en **"API key"** → **"Generate a new API key"**.
+6. Vas a ver tu **Key** y, cerca, tu **Secret** (a veces detrás de un botón "Show"/"Reveal").
+
+**6.2 — Registra el "Allowed Origin"** (obligatorio, si no la app da error al hacer login):
+1. En esa misma pantalla de **"API key"**, busca el campo **"Allowed Origins"**.
+2. Agrega exactamente:
+   ```
+   http://localhost:5173
+   ```
+   (sin `/` al final; en `http`, no `https` — para `localhost` Trello sí acepta `http`)
+3. Guarda.
+
+**6.3 — Copia los valores a tu `.env` del backend** (nunca se sube a GitHub):
+1. Abre `backend/.env` con tu editor de código.
+2. Reemplaza:
+   ```
+   TRELLO_API_KEY=tu_key_aqui
+   TRELLO_API_SECRET=tu_secret_aqui
+   ```
+3. Guarda el archivo.
+
+**6.4 — Reinicia el backend** para que lea los valores nuevos (las variables de entorno solo se leen al arrancar):
+- En la ventana del backend, `Ctrl + C` para detenerlo, luego `npm run dev` de nuevo.
+- Prueba en el navegador: `http://localhost:3001/api/auth/trello/authorize-url` debe devolver un JSON con una URL que incluya tu Key.
+
+**6.5 — Prueba el login completo:** refresca `http://localhost:5173`, clic en "Conectar con Trello", autoriza en la pantalla de Trello ("Allow"), y deberías volver a la app viendo la lista de tus tableros reales.
+
 ## Errores comunes
 
 - **`npm warn install-scripts ... not yet covered by allowScripts`** → npm (versiones recientes) bloquea por seguridad que un paquete ejecute código propio al instalarse, hasta que tú lo apruebas explícitamente. Es protección contra paquetes maliciosos, no un error. Se resuelve con `npm install-scripts approve <paquete>` (uno por uno) y repitiendo `npm install` — ver el paso 2.3 arriba. Hay que repetirlo cada vez que se borra `node_modules` desde cero.
 - **`npm run prisma:generate` falla con `Error: The datasource property 'url' is no longer supported in schema files...`** → si alguna vez ves esto, es que Prisma cambió de versión mayor otra vez y volvió a mover dónde va la configuración de conexión. En este proyecto ya está resuelto (usamos `prisma.config.ts` + un "adapter" en `src/db/prisma.ts`, ver `docs/glosario-tecnico.md`) — si reaparece, probablemente sea una versión de Prisma más nueva todavía con otro cambio similar.
 - **`npm install` intenta compilar algo con `node-gyp` y falla pidiendo Python / Visual Studio Build Tools** (típico en Windows con paquetes que incluyen código nativo, como pasó con `better-sqlite3`) → en vez de instalar todo ese entorno de compilación, la salida más simple suele ser buscar una alternativa a ese paquete que ya traiga versiones precompiladas para tu sistema (en este proyecto, cambiamos a `@prisma/adapter-libsql` por esa razón). Si community/documentación no ofrece alternativa, ahí sí tocaría instalar Python + Build Tools.
 - **Node.js no está instalado** (`bash: node: command not found`) → instalar la versión LTS desde nodejs.org y **cerrar y volver a abrir la terminal** antes de verificar con `node -v`.
+- **Al hacer clic en "Conectar con Trello" aparece `Invalid return_url. The return URL should match the application's allowed origins.`** → falta el paso 6.2 de arriba: tu API Key de Trello necesita tener registrado `http://localhost:5173` en su campo **"Allowed Origins"** (pantalla "API key" de tu app en `trello.com/power-ups/admin`). Si ese campo está vacío, **ningún** login funciona — es una protección de Trello para que nadie use tu Key para redirigir usuarios a otro sitio. Después de agregarlo y guardar, no hace falta reiniciar nada — solo vuelve a intentar el login.
