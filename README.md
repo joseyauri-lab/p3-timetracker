@@ -2,7 +2,7 @@
 
 Registro de tiempo por tarea, integrado directamente con Trello — sin planillas paralelas ni doble captura de datos.
 
-![Status](https://img.shields.io/badge/status-en%20diseño%20%2F%20arquitectura-yellow)
+![Status](https://img.shields.io/badge/status-en%20desarrollo-yellow)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 ![Node](https://img.shields.io/badge/node-LTS-339933?logo=node.js&logoColor=white)
 ![React](https://img.shields.io/badge/frontend-React%20%2B%20Vite-61DAFB?logo=react&logoColor=white)
@@ -14,14 +14,15 @@ Registrar cuánto tiempo se dedica a cada tarjeta de Trello normalmente implica 
 
 ## Estado actual
 
-🧱 **Scaffolding listo** — estructura de `backend/` y `frontend/`, herramientas de calidad (lint, build) validadas. Falta cablear la integración real con Trello (OAuth, Custom Fields) y persistir datos con Prisma. Ver el roadmap más abajo.
+🚧 **Login real, listado de tableros/tarjetas y registro de tiempo funcionando de punta a punta.** Cada sesión de tiempo (cronómetro o ajuste manual) queda guardada localmente y se postea como comentario de auditoría en la tarjeta de Trello. Pendiente: escribir también el Custom Field numérico con el total en Trello (hoy solo el comentario). Ver el roadmap más abajo.
 
 ## Documentación
 
 - [`docs/arquitectura-y-requisitos.md`](docs/arquitectura-y-requisitos.md) — arquitectura completa: stack, modelo de datos, integración con Trello, flujo funcional, requisitos para desarrollar.
 - [`docs/guia-git-paso-a-paso.md`](docs/guia-git-paso-a-paso.md) — guía de Git usada para poner en marcha este mismo repositorio.
-- [`docs/guia-puesta-en-marcha.md`](docs/guia-puesta-en-marcha.md) — cómo instalar Node.js y correr el backend y el frontend por primera vez, explicado paso a paso.
+- [`docs/guia-puesta-en-marcha.md`](docs/guia-puesta-en-marcha.md) — cómo instalar Node.js, correr el backend y el frontend, y configurar el API Key de Trello, paso a paso.
 - [`docs/glosario-tecnico.md`](docs/glosario-tecnico.md) — términos técnicos explicados en simple a medida que aparecen.
+- [`docs/como-funciona-registro-de-tiempo.md`](docs/como-funciona-registro-de-tiempo.md) — cómo quedó implementado el registro de tiempo: caché local, sincronización con Trello, y los conceptos técnicos detrás de cada pieza.
 
 ## Stack tecnológico (costo cero)
 
@@ -51,11 +52,11 @@ El cronómetro vive en el backend (no solo en el navegador), así que cerrar la 
 1. Login con Trello (OAuth) → se listan los tableros abiertos de esa cuenta.
 2. Se elige un tablero → se listan sus tarjetas abiertas (no archivadas).
 3. Se selecciona una tarjeta → se muestra el tiempo ya acumulado y dos opciones: **Contabilizar** (cronómetro en vivo) o **Actualizar** (ajuste manual + justificación obligatoria).
-4. Al detener/confirmar, Trello se actualiza: el campo de tiempo total, y un comentario de auditoría por sesión.
+4. Al detener/confirmar, se guarda localmente y se postea un comentario de auditoría en la tarjeta de Trello.
 
 ## Poner el proyecto en marcha
 
-Prerrequisitos: Node.js LTS, una cuenta de Trello con un tablero de prueba, y una API Key/Secret de Trello (gratis en `trello.com/app-key`).
+Prerrequisitos: Node.js LTS, una cuenta de Trello con un tablero de prueba, y una API Key/Secret de Trello (gratis, ver `docs/guia-puesta-en-marcha.md` §6).
 
 ### Backend
 
@@ -86,10 +87,11 @@ npm run dev                 # http://localhost:5173
 - [x] `.gitignore`, `LICENSE`, `README` base
 - [x] Scaffolding de `backend/` (Express + Prisma + SQLite)
 - [x] Scaffolding de `frontend/` (Vite + React + TS + Tailwind)
-- [ ] Login con Trello + listado de tableros/tarjetas
-- [ ] Cronómetro con bloqueo de UI
-- [ ] Actualización manual con justificación obligatoria
-- [ ] Sincronización con Trello (Custom Field + comentario)
+- [x] Login con Trello + listado de tableros/tarjetas
+- [x] Cronómetro con bloqueo de UI
+- [x] Actualización manual con justificación obligatoria
+- [x] Comentario de auditoría en Trello por cada sesión de tiempo
+- [ ] Custom Field numérico en Trello con el acumulado total
 - [ ] **Fase 2** (fuera de alcance de v1): repositorio histórico por tablero completado
 
 ## Licencia

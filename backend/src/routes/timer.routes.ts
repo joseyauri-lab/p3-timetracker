@@ -1,7 +1,12 @@
 import { Router } from "express";
 import { prisma } from "../db/prisma.js";
 import { HttpError } from "../middleware/errorHandler.js";
-import { assertJustificacionValida, calculateDurationMinutes } from "../services/timeService.js";
+import {
+  assertJustificacionValida,
+  buildAuditCommentText,
+  calculateDurationMinutes,
+} from "../services/timeService.js";
+import { postAuditComment } from "../services/trelloClient.js";
 
 export const timerRouter = Router();
 
@@ -29,13 +34,16 @@ timerRouter.post("/timer/start", async (req, res, next) => {
   }
 });
 
-// POST /api/timer/stop — detiene el cronómetro y calcula la duración final.
-// TODO (siguiente iteración): tras guardar en la BD local, sincronizar con
-// Trello (Custom Field + comentario de auditoría — ver services/trelloClient.ts).
+// POST /api/timer/stop — detiene el cronómetro, calcula la duración final,
+// suma el acumulado local y postea el comentario de auditoría en Trello.
+// TODO (siguiente iteración): además del comentario, escribir el Custom Field
+// numérico con el total (ver ensureTimeCustomField en trelloClient.ts).
 timerRouter.post("/timer/stop", async (req, res, next) => {
   try {
     const { entryId } = req.body as { entryId?: number };
     if (!entryId) throw new HttpError(400, "Falta entryId");
+    const token = req.header("x-trello-token");
+    if (!token) throw new HttpError(401, "Falta el header x-trello-token");
 
     const entry = await prisma.timeEntry.findUniqueOrThrow({ where: { id: entryId } });
     if (!entry.startedAt) throw new HttpError(400, "Esta entrada no tiene un cronómetro en curso");
@@ -48,12 +56,25 @@ timerRouter.post("/timer/stop", async (req, res, next) => {
       data: { stoppedAt, durationMinutes },
     });
 
-    await prisma.cardCache.update({
+    const card = await prisma.cardCache.update({
       where: { id: entry.cardId },
       data: { accumulatedMinutes: { increment: durationMinutes } },
     });
 
-    res.json(updated);
+    try {
+      await postAuditComment(
+        entry.cardId,
+        buildAuditCommentText({ tipo: "contabilizado", durationMinutes }),
+        token,
+      );
+      await prisma.timeEntry.update({ where: { id: entryId }, data: { syncedToTrello: true } });
+    } catch (trelloErr) {
+      // No hacemos fallar la request si Trello está caído/con rate limit — el
+      // registro ya quedó guardado localmente (syncedToTrello queda en false).
+      console.error("No se pudo postear el comentario de auditoría en Trello:", trelloErr);
+    }
+
+    res.json({ ...updated, accumulatedMinutes: card.accumulatedMinutes });
   } catch (err) {
     next(err);
   }
@@ -72,6 +93,8 @@ timerRouter.post("/time/manual", async (req, res, next) => {
       throw new HttpError(400, "Faltan cardId, userId o minutes");
     }
     assertJustificacionValida(justificacion);
+    const token = req.header("x-trello-token");
+    if (!token) throw new HttpError(401, "Falta el header x-trello-token");
 
     const entry = await prisma.timeEntry.create({
       data: {
@@ -83,12 +106,23 @@ timerRouter.post("/time/manual", async (req, res, next) => {
       },
     });
 
-    await prisma.cardCache.update({
+    const card = await prisma.cardCache.update({
       where: { id: cardId },
       data: { accumulatedMinutes: { increment: minutes } },
     });
 
-    res.status(201).json(entry);
+    try {
+      await postAuditComment(
+        cardId,
+        buildAuditCommentText({ tipo: "actualizacion", durationMinutes: minutes, justificacion }),
+        token,
+      );
+      await prisma.timeEntry.update({ where: { id: entry.id }, data: { syncedToTrello: true } });
+    } catch (trelloErr) {
+      console.error("No se pudo postear el comentario de auditoría en Trello:", trelloErr);
+    }
+
+    res.status(201).json({ ...entry, accumulatedMinutes: card.accumulatedMinutes });
   } catch (err) {
     next(err);
   }

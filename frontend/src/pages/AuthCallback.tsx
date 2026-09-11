@@ -21,12 +21,12 @@ export function AuthCallback() {
       return;
     }
 
-    apiFetch<{ userId: string; username: string }>("/api/auth/trello/session", {
+    apiFetch<{ userId: number; username: string }>("/api/auth/trello/session", {
       method: "POST",
       body: JSON.stringify({ token }),
     })
-      .then(({ username }) => {
-        setSession(token, username);
+      .then(({ userId, username }) => {
+        setSession(token, username, userId);
         navigate("/boards", { replace: true });
       })
       .catch((err) => {

@@ -51,6 +51,13 @@ export async function getOpenCards(boardId: string, userToken: string): Promise<
   return data;
 }
 
+export async function getCard(cardId: string, userToken: string): Promise<TrelloCard> {
+  const { data } = await trelloApi.get<TrelloCard>(`/cards/${cardId}`, {
+    params: authParams(userToken),
+  });
+  return data;
+}
+
 // TODO (siguiente iteración): habilitar el Power-Up "Custom Fields" en el tablero
 // si no lo está, y crear/ubicar el campo "Tiempo registrado (min)" — ver §7.2 del
 // documento de arquitectura. De momento se deja como función a completar.
