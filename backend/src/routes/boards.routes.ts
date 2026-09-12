@@ -1,7 +1,8 @@
 import { Router } from "express";
-import { getOpenBoards } from "../services/trelloClient.js";
+import { getOpenBoards, getOrganizations } from "../services/trelloClient.js";
 import { HttpError } from "../middleware/errorHandler.js";
 import { prisma } from "../db/prisma.js";
+import { getBoardIdsWithActiveTimers } from "../services/timerLifecycle.js";
 
 export const boardsRouter = Router();
 
@@ -13,7 +14,11 @@ boardsRouter.get("/", async (req, res, next) => {
     const token = req.header("x-trello-token");
     if (!token) throw new HttpError(401, "Falta el header x-trello-token");
 
-    const boards = await getOpenBoards(token);
+    const [boards, organizations] = await Promise.all([
+      getOpenBoards(token),
+      getOrganizations(token),
+    ]);
+    const orgNameById = new Map(organizations.map((org) => [org.id, org.displayName || org.name]));
 
     // Cacheamos cada tablero visto en la BD local — es lo que permite que,
     // al entrar a sus tarjetas, ya exista la fila padre para guardar el
@@ -28,7 +33,20 @@ boardsRouter.get("/", async (req, res, next) => {
       ),
     );
 
-    res.json(boards);
+    // Qué tableros tienen al menos una tarjeta con el cronómetro corriendo —
+    // se resuelve contra la caché local, sin volver a pedirle las tarjetas a
+    // Trello (ver timerLifecycle.ts).
+    const activeBoardIds = await getBoardIdsWithActiveTimers(token);
+
+    // El frontend agrupa por workspace y ordena alfabéticamente — le mandamos
+    // el nombre ya resuelto para que no tenga que hacer un segundo join.
+    res.json(
+      boards.map((board) => ({
+        ...board,
+        organizationName: board.idOrganization ? (orgNameById.get(board.idOrganization) ?? null) : null,
+        hasActiveTimer: activeBoardIds.has(board.id),
+      })),
+    );
   } catch (err) {
     next(err);
   }

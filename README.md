@@ -23,6 +23,7 @@ Registrar cuánto tiempo se dedica a cada tarjeta de Trello normalmente implica 
 - [`docs/guia-puesta-en-marcha.md`](docs/guia-puesta-en-marcha.md) — cómo instalar Node.js, correr el backend y el frontend, y configurar el API Key de Trello, paso a paso.
 - [`docs/glosario-tecnico.md`](docs/glosario-tecnico.md) — términos técnicos explicados en simple a medida que aparecen.
 - [`docs/como-funciona-registro-de-tiempo.md`](docs/como-funciona-registro-de-tiempo.md) — cómo quedó implementado el registro de tiempo: caché local, sincronización con Trello, y los conceptos técnicos detrás de cada pieza.
+- [`docs/estilo-visual.md`](docs/estilo-visual.md) — paleta de color y tipografía personal usada en la app.
 
 ## Stack tecnológico (costo cero)
 

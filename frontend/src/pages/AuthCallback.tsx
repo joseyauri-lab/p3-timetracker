@@ -39,12 +39,12 @@ export function AuthCallback() {
       {error ? (
         <>
           <p className="max-w-sm text-center text-red-600">{error}</p>
-          <a href="/" className="text-blue-600 underline">
+          <a href="/" className="text-primary underline hover:text-primary-dark">
             Volver al inicio
           </a>
         </>
       ) : (
-        <p className="text-gray-600">Conectando con Trello...</p>
+        <p className="text-ink-soft">Conectando con Trello...</p>
       )}
     </div>
   );

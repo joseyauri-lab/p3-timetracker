@@ -1,9 +1,43 @@
 @import "tailwindcss";
 
+/* Paleta y tipografía personal de Jose (ver docs/estilo-visual.md) — tokens de
+   Tailwind v4 vía @theme: cada --color-* de aquí genera automáticamente sus
+   utilidades (bg-primary, text-primary, border-primary, etc.). */
+@theme {
+  --color-primary: #3e6c93;
+  --color-primary-dark: #294f6e;
+  --color-primary-tint: #e3ecf2;
+  --color-secondary: #5f8869;
+  --color-secondary-dark: #45684d;
+  --color-secondary-tint: #e5eee4;
+  --color-warm: #be744a;
+  --color-warm-dark: #965a38;
+  --color-warm-tint: #f3e7dc;
+  --color-ink: #1c2b33;
+  --color-ink-soft: #57666d;
+  --color-surface: #ffffff;
+  --color-surface-2: #edf2f3;
+  --color-bg: #f4f7f8;
+  --color-border: #dce4e7;
+
+  --font-heading: "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
 :root {
   color-scheme: light dark;
 }
 
 body {
   margin: 0;
+  background-color: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-heading);
 }

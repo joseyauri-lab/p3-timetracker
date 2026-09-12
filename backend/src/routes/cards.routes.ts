@@ -1,19 +1,25 @@
 import { Router } from "express";
-import { getOpenCards, getCard } from "../services/trelloClient.js";
+import { getOpenCards, getCard, getOpenLists } from "../services/trelloClient.js";
 import { HttpError } from "../middleware/errorHandler.js";
 import { prisma } from "../db/prisma.js";
+import { checkActiveTimer } from "../services/timerLifecycle.js";
 
 export const cardsRouter = Router();
 
 // GET /api/boards/:boardId/cards — tarjetas abiertas (no cerradas/archivadas) del tablero,
-// con el acumulado de tiempo local (accumulatedMinutes) fusionado en cada una.
+// con el acumulado de tiempo local (accumulatedMinutes) fusionado en cada una, y las
+// columnas (listas) del tablero para que el frontend pueda agruparlas por columna.
 cardsRouter.get("/:boardId/cards", async (req, res, next) => {
   try {
     const token = req.header("x-trello-token");
     if (!token) throw new HttpError(401, "Falta el header x-trello-token");
 
     const { boardId } = req.params;
-    const cards = await getOpenCards(boardId, token);
+    const [cards, lists] = await Promise.all([
+      getOpenCards(boardId, token),
+      getOpenLists(boardId, token),
+    ]);
+    const listNameById = new Map(lists.map((list) => [list.id, list.name]));
 
     // Cachea cada tarjeta vista — necesario para poder acumular tiempo sobre
     // ella más adelante (POST /timer/start|stop, /time/manual).
@@ -21,12 +27,18 @@ cardsRouter.get("/:boardId/cards", async (req, res, next) => {
       cards.map((card) =>
         prisma.cardCache.upsert({
           where: { id: card.id },
-          update: { name: card.name, closed: card.closed, lastSyncedAt: new Date() },
+          update: {
+            name: card.name,
+            closed: card.closed,
+            listName: listNameById.get(card.idList) ?? null,
+            lastSyncedAt: new Date(),
+          },
           create: {
             id: card.id,
             boardId,
             name: card.name,
             closed: card.closed,
+            listName: listNameById.get(card.idList) ?? null,
             lastSyncedAt: new Date(),
           },
         }),
@@ -38,12 +50,23 @@ cardsRouter.get("/:boardId/cards", async (req, res, next) => {
     });
     const accumulatedById = new Map(cached.map((c) => [c.id, c.accumulatedMinutes]));
 
-    res.json(
-      cards.map((card) => ({
-        ...card,
-        accumulatedMinutes: accumulatedById.get(card.id) ?? 0,
-      })),
+    // De paso, revisa si alguna tarjeta tiene un cronómetro abierto — y si
+    // lleva más de TIMER_AUTO_CLOSE_HOURS corriendo, lo cierra solo (ver
+    // timerLifecycle.ts). El resultado sirve para la marca visual "En curso".
+    const activeTimerEntries = await Promise.all(
+      cards.map(async (card) => [card.id, await checkActiveTimer(card.id, token)] as const),
     );
+    const activeTimerById = new Map(activeTimerEntries);
+
+    res.json({
+      lists, // ya vienen en el orden real de columnas del tablero (izquierda a derecha)
+      cards: cards.map((card) => ({
+        ...card,
+        listName: listNameById.get(card.idList) ?? "Sin columna",
+        accumulatedMinutes: accumulatedById.get(card.id) ?? 0,
+        activeTimer: activeTimerById.get(card.id) ?? null,
+      })),
+    });
   } catch (err) {
     next(err);
   }
@@ -71,7 +94,9 @@ cardsRouter.get("/:boardId/cards/:cardId", async (req, res, next) => {
       },
     });
 
-    res.json({ ...card, accumulatedMinutes: cached.accumulatedMinutes });
+    const activeTimer = await checkActiveTimer(card.id, token);
+
+    res.json({ ...card, accumulatedMinutes: cached.accumulatedMinutes, activeTimer });
   } catch (err) {
     next(err);
   }

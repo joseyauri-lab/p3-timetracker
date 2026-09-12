@@ -1,63 +1,108 @@
 import { useState } from "react";
 
 interface ManualUpdateFormProps {
-  onSubmit: (minutes: number, justificacion: string) => void;
+  currentAccumulatedMinutes: number;
+  onSubmit: (nuevoTotalMinutos: number, justificacion: string) => void;
   onCancel: () => void;
 }
 
-export function ManualUpdateForm({ onSubmit, onCancel }: ManualUpdateFormProps) {
-  const [minutes, setMinutes] = useState("");
+// La actualización manual REEMPLAZA el acumulado total (no lo suma) — por
+// eso el formulario arranca precargado con el valor actual, para que el
+// usuario lo corrija en vez de tener que recalcularlo de memoria.
+export function ManualUpdateForm({
+  currentAccumulatedMinutes,
+  onSubmit,
+  onCancel,
+}: ManualUpdateFormProps) {
+  const [horas, setHoras] = useState(String(Math.floor(currentAccumulatedMinutes / 60)));
+  const [minutos, setMinutos] = useState(String(currentAccumulatedMinutes % 60));
   const [justificacion, setJustificacion] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const parsedMinutes = Number(minutes);
+    const parsedHoras = Number(horas);
+    const parsedMinutos = Number(minutos);
 
-    if (!minutes || Number.isNaN(parsedMinutes)) {
-      setError("Ingresa una cantidad de minutos válida.");
+    if (horas === "" || minutos === "" || Number.isNaN(parsedHoras) || Number.isNaN(parsedMinutos)) {
+      setError("Ingresa horas y minutos válidos.");
       return;
     }
-    // La justificación es obligatoria — sin ella no se puede enviar el ajuste.
+    if (parsedHoras < 0 || parsedMinutos < 0) {
+      setError("Las horas y los minutos no pueden ser negativos.");
+      return;
+    }
+    // La justificación es obligatoria — sin ella no se puede enviar el reemplazo.
     if (justificacion.trim().length === 0) {
       setError("La justificación es obligatoria para una actualización manual.");
       return;
     }
 
     setError(null);
-    onSubmit(parsedMinutes, justificacion.trim());
+    onSubmit(parsedHoras * 60 + parsedMinutos, justificacion.trim());
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-4 rounded-lg border p-6">
+    <form onSubmit={handleSubmit} className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 sm:p-6">
+      <p className="text-sm text-ink-soft">
+        Tiempo acumulado actual:{" "}
+        <strong className="font-mono text-ink">
+          {String(Math.floor(currentAccumulatedMinutes / 60)).padStart(2, "0")}h{" "}
+          {String(currentAccumulatedMinutes % 60).padStart(2, "0")}m
+        </strong>
+      </p>
+
       <div>
-        <label className="mb-1 block text-sm font-medium">Minutos a ajustar</label>
-        <input
-          type="number"
-          value={minutes}
-          onChange={(e) => setMinutes(e.target.value)}
-          className="w-full rounded border px-3 py-2"
-          placeholder="Ej: 45"
-        />
+        <label className="mb-1 block text-sm font-medium text-ink">Nuevo tiempo acumulado total</label>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="number"
+            min={0}
+            value={horas}
+            onChange={(e) => setHoras(e.target.value)}
+            className="w-20 rounded-lg border border-border bg-surface px-3 py-2 font-mono focus:border-primary focus:outline-none"
+          />
+          <span className="text-sm text-ink-soft">h</span>
+          <input
+            type="number"
+            min={0}
+            max={59}
+            value={minutos}
+            onChange={(e) => setMinutos(e.target.value)}
+            className="w-20 rounded-lg border border-border bg-surface px-3 py-2 font-mono focus:border-primary focus:outline-none"
+          />
+          <span className="text-sm text-ink-soft">m</span>
+        </div>
+        <p className="mt-1 text-xs text-ink-soft">
+          Este valor reemplaza el acumulado total de la tarjeta — no se suma al que ya existe.
+        </p>
       </div>
+
       <div>
-        <label className="mb-1 block text-sm font-medium">
-          Justificación <span className="text-red-600">(obligatoria)</span>
+        <label className="mb-1 block text-sm font-medium text-ink">
+          Justificación <span className="text-warm-dark">(obligatoria)</span>
         </label>
         <textarea
           value={justificacion}
           onChange={(e) => setJustificacion(e.target.value)}
-          className="w-full rounded border px-3 py-2"
+          className="w-full rounded-lg border border-border bg-surface px-3 py-2 focus:border-primary focus:outline-none"
           rows={3}
           placeholder="Por qué se necesita este ajuste manual..."
         />
       </div>
       {error && <p className="text-sm text-red-600">{error}</p>}
-      <div className="flex gap-3">
-        <button type="submit" className="rounded bg-blue-600 px-4 py-2 text-white hover:bg-blue-500">
+      <div className="flex flex-wrap gap-3">
+        <button
+          type="submit"
+          className="rounded-lg bg-primary px-4 py-2 font-medium text-white transition-colors hover:bg-primary-dark"
+        >
           Guardar actualización
         </button>
-        <button type="button" onClick={onCancel} className="rounded border px-4 py-2">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="rounded-lg border border-border px-4 py-2 text-ink-soft transition-colors hover:bg-surface-2"
+        >
           Cancelar
         </button>
       </div>

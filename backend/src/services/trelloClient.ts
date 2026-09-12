@@ -21,6 +21,13 @@ export interface TrelloBoard {
   id: string;
   name: string;
   closed: boolean;
+  idOrganization: string | null;
+}
+
+export interface TrelloOrganization {
+  id: string;
+  name: string;
+  displayName: string;
 }
 
 export interface TrelloCard {
@@ -28,6 +35,11 @@ export interface TrelloCard {
   name: string;
   idList: string;
   closed: boolean;
+}
+
+export interface TrelloList {
+  id: string;
+  name: string;
 }
 
 export async function getMe(userToken: string): Promise<TrelloMember> {
@@ -39,21 +51,40 @@ export async function getMe(userToken: string): Promise<TrelloMember> {
 
 export async function getOpenBoards(userToken: string): Promise<TrelloBoard[]> {
   const { data } = await trelloApi.get<TrelloBoard[]>("/members/me/boards", {
-    params: { ...authParams(userToken), filter: "open" },
+    params: { ...authParams(userToken), filter: "open", fields: "id,name,closed,idOrganization" },
+  });
+  return data;
+}
+
+// Los workspaces (antes "organizations" en la API de Trello) del usuario —
+// se usan para agrupar sus tableros por workspace en la pantalla de "Tus tableros".
+export async function getOrganizations(userToken: string): Promise<TrelloOrganization[]> {
+  const { data } = await trelloApi.get<TrelloOrganization[]>("/members/me/organizations", {
+    params: { ...authParams(userToken), fields: "id,name,displayName" },
   });
   return data;
 }
 
 export async function getOpenCards(boardId: string, userToken: string): Promise<TrelloCard[]> {
   const { data } = await trelloApi.get<TrelloCard[]>(`/boards/${boardId}/cards`, {
-    params: { ...authParams(userToken), filter: "open" },
+    params: { ...authParams(userToken), filter: "open", fields: "id,name,idList,closed" },
   });
   return data;
 }
 
 export async function getCard(cardId: string, userToken: string): Promise<TrelloCard> {
   const { data } = await trelloApi.get<TrelloCard>(`/cards/${cardId}`, {
-    params: authParams(userToken),
+    params: { ...authParams(userToken), fields: "id,name,idList,closed" },
+  });
+  return data;
+}
+
+// Las listas (columnas) abiertas de un tablero — se usan para agrupar las
+// tarjetas por columna en la pantalla de "Tarjetas abiertas". Trello ya las
+// devuelve en su orden real de izquierda a derecha (por "pos").
+export async function getOpenLists(boardId: string, userToken: string): Promise<TrelloList[]> {
+  const { data } = await trelloApi.get<TrelloList[]>(`/boards/${boardId}/lists`, {
+    params: { ...authParams(userToken), filter: "open", fields: "id,name" },
   });
   return data;
 }
