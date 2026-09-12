@@ -1,8 +1,8 @@
 # TimeTracker + Trello — Documento de Arquitectura y Requisitos (v1)
 
 **Proyecto:** P3-TimeTracker (portafolio)
-**Fecha:** 2026-08-31
-**Estado:** Concepto validado → listo para iniciar desarrollo
+**Fecha:** 2026-08-31 (actualizado 2026-09-12)
+**Estado:** V1 construida y funcionando — este documento se corrigió para reflejar lo que realmente se implementó, no solo el plan original. Las decisiones tomadas en el camino (y los cambios de plan) están en [`docs/adr/`](adr/README.md); qué hace la app, en [`docs/historias-de-usuario.md`](historias-de-usuario.md).
 
 ---
 
@@ -29,7 +29,7 @@ Principio rector: **"súper simple"**. Nada de microservicios, colas de mensajes
 - Al seleccionar una tarjeta: pantalla con tiempo acumulado + dos botones, **Contabilizar** / **Actualizar**.
 - **Contabilizar:** inicia un cronómetro server-side; mientras corre, la UI bloquea cualquier otra acción hasta presionar "Detener".
 - **Actualizar:** pide minutos/horas a ajustar + justificación obligatoria (texto libre, no puede quedar vacía).
-- Al detener/confirmar cualquiera de las dos, se escribe en Trello: el Custom Field numérico con el nuevo acumulado, y un comentario de auditoría en la tarjeta.
+- Al detener/confirmar cualquiera de las dos, se postea un comentario de auditoría en la tarjeta de Trello con el detalle (delta + acumulado). **No se escribe ningún Custom Field en Trello** — se evaluó y se descartó, ver [ADR-0005](adr/0005-descartar-custom-field-de-trello.md).
 - Toda sesión de tiempo (contabilizada o manual) queda también en la base de datos local.
 
 ### 2.2 Fase 2 (fuera de alcance ahora, solo se deja la puerta abierta en el modelo de datos)
@@ -63,31 +63,48 @@ Ninguna de estas piezas es necesaria para v1 — se listan solo como plan B con 
 
 ---
 
-## 4. Arquitectura de alto nivel
+## 4. Arquitectura de alto nivel (modelo C4)
 
-```
-┌─────────────┐        HTTPS/JSON        ┌──────────────┐       REST API        ┌─────────────┐
-│   Frontend   │ ───────────────────────▶ │   Backend    │ ─────────────────────▶ │  Trello API  │
-│  React SPA   │ ◀─────────────────────── │ Node/Express │ ◀───────────────────── │              │
-└─────────────┘                           └──────┬───────┘                       └─────────────┘
-                                                  │
-                                                  ▼
-                                          ┌───────────────┐
-                                          │ SQLite (v1)   │
-                                          │ - users        │
-                                          │ - boards_cache │
-                                          │ - cards_cache  │
-                                          │ - time_entries │
-                                          └───────┬───────┘
-                                                  │  (Fase 2, on-demand por tablero)
-                                                  ▼
-                                          ┌───────────────┐
-                                          │ BD repositorio │
-                                          │  (histórico)   │
-                                          └───────────────┘
+Se documenta con el [modelo C4](https://c4model.com/) (Contexto → Contenedores → Componentes → Código) — el estándar actual para diagramas de arquitectura, más liviano y con niveles de zoom más claros que un diagrama de bloques suelto. Para el tamaño de este proyecto, los niveles de Contexto y Contenedores ya cuentan la historia completa; no hace falta bajar a Componentes/Código.
+
+### 4.1 Nivel 1 — Contexto
+
+Quién usa el sistema y con qué otros sistemas habla, sin entrar en detalle interno:
+
+```mermaid
+flowchart TB
+    User(["👤 Usuario<br/>Cualquier persona con cuenta de Trello"])
+    App["📦 P3-TimeTracker<br/>(este sistema)"]
+    Trello["☁️ Trello<br/>(sistema externo — SaaS de terceros)"]
+
+    User -- "Usa desde el navegador:<br/>login, ver tableros, contabilizar/actualizar tiempo" --> App
+    App -- "Lee tableros y tarjetas,<br/>postea comentarios de auditoría" --> Trello
+    Trello -- "Autoriza el login (OAuth),<br/>devuelve datos de tableros/tarjetas" --> App
 ```
 
-**Por qué el cronómetro vive en el backend y no solo en el navegador:** si el timer solo existiera en el estado de React, cerrar la pestaña por accidente perdería la sesión en curso. El backend guarda `started_at` al presionar "Contabilizar"; la duración se calcula siempre como `ahora − started_at`, nunca contando ticks del cliente. El frontend solo hace polling/recibe ese valor para mostrarlo.
+### 4.2 Nivel 2 — Contenedores
+
+Cómo se divide el sistema por dentro, y cómo se comunican sus piezas:
+
+```mermaid
+flowchart TB
+    subgraph Navegador del usuario
+        SPA["Frontend<br/>React + Vite + TypeScript<br/>(SPA, archivos estáticos)"]
+    end
+
+    subgraph Servidor
+        API["Backend<br/>Node.js + Express + TypeScript<br/>(API REST propia)"]
+        DB[("Base de datos<br/>SQLite (dev) / Turso (prod)<br/>vía Prisma")]
+    end
+
+    TrelloAPI["Trello REST API<br/>(sistema externo)"]
+
+    SPA -- "HTTPS/JSON (fetch)" --> API
+    API -- "Lee/escribe" --> DB
+    API -- "HTTPS/JSON (axios)" --> TrelloAPI
+```
+
+**Por qué el cronómetro vive en el backend y no solo en el navegador:** si el timer solo existiera en el estado de React, cerrar la pestaña por accidente perdería la sesión en curso. El backend guarda `started_at` al presionar "Contabilizar"; la duración se calcula siempre como `ahora − started_at`, nunca contando ticks del cliente. El frontend solo recibe ese valor para mostrarlo (ver [ADR-0002](adr/0002-cache-local-y-sync-no-bloqueante-con-trello.md) para el principio general detrás de esto).
 
 ---
 
@@ -105,7 +122,7 @@ CREATE TABLE users (
 CREATE TABLE boards_cache (
   id                  TEXT PRIMARY KEY,   -- id de tablero en Trello
   name                TEXT NOT NULL,
-  custom_field_id     TEXT,               -- id del Custom Field "Tiempo registrado (min)" en este tablero
+  custom_field_id     TEXT,               -- sin uso — se dejó tal cual tras descartar el Custom Field, ver ADR-0005
   completed           BOOLEAN DEFAULT 0,  -- marcado en Fase 2
   last_synced_at      DATETIME
 );
@@ -143,11 +160,11 @@ CREATE TABLE time_entries (
 1. Usuario abre la app → botón "Conectar con Trello" → redirige al flujo de autorización de Trello → vuelve con un token.
 2. Backend guarda/actualiza el usuario y su token; frontend pasa a la pantalla de tableros.
 3. Backend llama `GET /1/members/me/boards?filter=open` → se listan los tableros abiertos de esa cuenta.
-4. Usuario elige un tablero → backend verifica si el Power-Up "Custom Fields" está habilitado (lo habilita si no lo está) y si existe el Custom Field "Tiempo registrado (min)" (lo crea si no existe) → cachea `custom_field_id`.
+4. Usuario elige un tablero → backend trae sus tarjetas.
 5. Backend trae las tarjetas del tablero con `GET /1/boards/{id}/cards?filter=open` (Trello ya filtra `closed:false` del lado del servidor, sin lógica adicional que mantener).
-6. Usuario selecciona una tarjeta → pantalla muestra el acumulado (`accumulated_minutes` cacheado, refrescado contra el Custom Field real) y los dos botones.
-7. **Contabilizar:** `POST /timer/start` (guarda `started_at`) → UI entra en modo bloqueado, mostrando el cronómetro corriendo → `POST /timer/stop` calcula duración, crea `time_entries` (tipo `contabilizado`), suma al acumulado, escribe el Custom Field y postea el comentario de auditoría en Trello, libera la UI.
-8. **Actualizar:** formulario pide minutos y justificación (campo obligatorio, no se puede enviar vacío) → `POST /time/manual` crea `time_entries` (tipo `actualizacion`), suma/ajusta el acumulado, escribe el Custom Field y postea el comentario con la justificación en Trello.
+6. Usuario selecciona una tarjeta → pantalla muestra el acumulado (`accumulated_minutes`, fuente de verdad local — ver [ADR-0002](adr/0002-cache-local-y-sync-no-bloqueante-con-trello.md)) y los dos botones. Si la tarjeta tiene un cronómetro corriendo (propio o de otra sesión/pestaña), la pantalla lo retoma en vez de ofrecer "Contabilizar" de nuevo (ver [ADR-0004](adr/0004-limite-12h-cronometros-abandonados.md)).
+7. **Contabilizar:** `POST /timer/start` (guarda `started_at`) → UI entra en modo bloqueado, mostrando el cronómetro corriendo → `POST /timer/stop` calcula duración, crea `time_entries` (tipo `contabilizado`), reemplaza el acumulado local y postea el comentario de auditoría en Trello, libera la UI. **No se escribe ningún Custom Field** (ver [ADR-0005](adr/0005-descartar-custom-field-de-trello.md)).
+8. **Actualizar:** formulario pide minutos y justificación (campo obligatorio, no se puede enviar vacío) → `POST /time/manual` crea `time_entries` (tipo `actualizacion`), reemplaza el acumulado local (ver [ADR-0003](adr/0003-actualizacion-manual-reemplaza-no-suma.md)) y postea el comentario con la justificación en Trello.
 
 ---
 
@@ -161,11 +178,9 @@ Para v1 (un solo usuario, uso personal) se usa el **flujo simple de token de Tre
 `https://trello.com/1/authorize?expiration=never&scope=read,write&response_type=token&key=API_KEY&return_url=...`
 Trello devuelve un token directamente. Es la forma más simple posible y no requiere manejar el secreto de la API en el intercambio. Si el proyecto evoluciona a multiusuario/público, ahí sí conviene migrar al flujo OAuth1.0a de tres pasos, que mantiene el token fuera de la URL del navegador — se deja anotado como mejora de seguridad futura, no bloqueante para v1.
 
-### 7.2 Custom Field de tiempo
+### 7.2 Custom Field de tiempo — descartado
 
-- Requiere el Power-Up **"Custom Fields"** habilitado en el tablero (la app lo habilita por API la primera vez que detecta el tablero).
-- Un campo numérico único por tablero: `Tiempo registrado (min)`.
-- Se reescribe (no se suma en Trello — se calcula el nuevo total en la app y se hace `PUT` del valor final) cada vez que se detiene un cronómetro o se confirma una actualización manual.
+El diseño original (v1) planteaba escribir el acumulado en un Custom Field numérico de Trello, además del comentario de auditoría. **No se implementó** — ver [ADR-0005](adr/0005-descartar-custom-field-de-trello.md) para el detalle completo, pero en resumen: Trello retiró el Power-Up gratuito de Custom Fields (hoy requiere el plan pago Standard, violando el requisito de costo cero) y, aparte del costo, ya no permite que apps de terceros lo habiliten por API. La visibilidad del tiempo en Trello queda cubierta enteramente por el comentario de auditoría (§7.4); los reportes de Fase 2 leen directamente de la base de datos local, no de Trello.
 
 ### 7.3 Definición de "cerrado / terminado"
 
@@ -173,7 +188,7 @@ Se usa el atributo nativo de Trello: `closed: true` en la tarjeta (tarjeta archi
 
 ### 7.4 Log de auditoría
 
-Cada sesión (contabilizada o manual) también se postea como **comentario** en la tarjeta de Trello (`POST /1/cards/{id}/actions/comments`), con tipo, duración y, si aplica, la justificación. El Custom Field guarda el total limpio y consultable; los comentarios dan la trazabilidad completa evento por evento.
+Cada sesión (contabilizada o manual) se postea como **comentario** en la tarjeta de Trello (`POST /1/cards/{id}/actions/comments`), con tipo, duración y, si aplica, la justificación. Al no existir un Custom Field (§7.2), el comentario es la única representación del dato en Trello — y también la trazabilidad completa evento por evento, incluyendo los cierres automáticos por el límite de 12h ([ADR-0004](adr/0004-limite-12h-cronometros-abandonados.md)).
 
 ### 7.5 Límites de la API
 
@@ -183,9 +198,10 @@ Trello limita a ~300 solicitudes/10s por API key y ~100/10s por token — muy po
 
 ## 8. Consideraciones de seguridad (aun en un proyecto de portafolio)
 
-- El token de Trello se guarda cifrado en reposo (Node `crypto`, clave en variable de entorno, nunca en el repo).
-- `.env` con `TRELLO_API_KEY`, `TRELLO_API_SECRET`, `ENCRYPTION_KEY` — excluido de git vía `.gitignore`.
-- Si se despliega públicamente en algún momento, servir todo por HTTPS (los free tiers de Vercel/Render lo dan por defecto).
+- El token de Trello **se guarda cifrado en reposo** con AES-256-GCM (`backend/src/services/cryptoService.ts`), clave de 32 bytes en la variable de entorno `ENCRYPTION_KEY`, nunca en el repo — ver [ADR-0006](adr/0006-cifrado-del-token-de-trello-en-reposo.md) para el detalle y las alternativas descartadas.
+- `.env` con `TRELLO_API_KEY`, `TRELLO_API_SECRET`, `ENCRYPTION_KEY` — excluido de git vía `.gitignore`. Cada ambiente (dev, UAT, producción) usa su propia `ENCRYPTION_KEY`, nunca la misma entre ambientes (ver `docs/despliegue.md`).
+- Si se despliega públicamente en algún momento, servir todo por HTTPS (los free tiers de Render/Vercel lo dan por defecto).
+- Checklist de seguridad pre-publicación (CORS, rate limiting, validación de origen del callback OAuth, no filtrar la API Key al bundle del frontend): pendiente, se aborda una vez cerrada la restructuración de documentación en curso.
 
 ---
 
@@ -194,7 +210,15 @@ Trello limita a ~300 solicitudes/10s por API key y ~100/10s por token — muy po
 ```
 P3-TimeTracker/
 ├── docs/
-│   └── arquitectura-y-requisitos.md   (este documento)
+│   ├── arquitectura-y-requisitos.md   (este documento)
+│   ├── historias-de-usuario.md        (qué hace la app, por historia de usuario)
+│   ├── adr/                           (decisiones de arquitectura, formato MADR)
+│   │   ├── README.md
+│   │   └── 0001-...  0006-...
+│   ├── openapi.yaml                   (contrato de la API REST)
+│   ├── despliegue.md                  (guía de despliegue dev/UAT/producción)
+│   ├── guia-puesta-en-marcha.md        (puesta en marcha local/dev)
+│   └── estilo-visual.md               (paleta, tipografía)
 ├── backend/
 │   ├── src/
 │   │   ├── routes/        (auth, boards, cards, timer, manual-update)
@@ -219,7 +243,6 @@ P3-TimeTracker/
 - [ ] Cuenta de Trello con al menos un tablero de prueba.
 - [ ] API Key + Secret de Trello (se generan gratis en `trello.com/power-ups/admin` o `trello.com/app-key`).
 - [ ] Node.js LTS instalado localmente.
-- [ ] Confirmar nombre exacto del Custom Field (`Tiempo registrado (min)`, o el que prefieras).
 - [ ] Decidir si el proyecto vive en un solo repo (monorepo `frontend/` + `backend/`, como en §9) o en dos repos separados.
 
 ---
@@ -228,15 +251,16 @@ P3-TimeTracker/
 
 | Riesgo | Mitigación |
 |---|---|
-| Se cierra la pestaña con el cronómetro corriendo | Timer vive en el backend (`started_at` persistido); el frontend solo refleja el estado, no lo posee |
-| Power-Up "Custom Fields" no habilitado en un tablero nuevo | La app lo habilita automáticamente al detectar el tablero por primera vez |
+| Se cierra la pestaña con el cronómetro corriendo | Timer vive en el backend (`started_at` persistido); el frontend solo refleja el estado y lo retoma al volver a abrir la tarjeta |
+| Alguien olvida detener un cronómetro por horas/días | Cierre automático a las 12h sin acreditar tiempo + comentario de auditoría ([ADR-0004](adr/0004-limite-12h-cronometros-abandonados.md)) |
+| Base de datos filtrada (backup expuesto, acceso no autorizado) | Token de Trello cifrado en reposo con AES-256-GCM ([ADR-0006](adr/0006-cifrado-del-token-de-trello-en-reposo.md)) |
 | Token de Trello expira o se revoca | Detectar 401 de la API y forzar re-autorización desde la UI |
 
 ---
 
 ## 12. Roadmap de fases
 
-**V1 (este documento):** login, listado de tableros/tarjetas abiertas, contador con bloqueo de UI, actualización manual con justificación, sincronización con Trello (Custom Field + comentario).
+**V1 (este documento):** login, listado de tableros/tarjetas abiertas, cronómetro server-side con bloqueo de UI y resume real, límite de 12h para cronómetros abandonados, actualización manual con justificación, comentario de auditoría en Trello por cada sesión, token cifrado en reposo. (El Custom Field numérico de Trello se evaluó y se descartó — ver [ADR-0005](adr/0005-descartar-custom-field-de-trello.md).)
 
 **Fase 2:** pregunta "¿tablero completado?" en pantalla principal → copia de todo lo acumulado del tablero a una BD repositorio separada. Sin visualización todavía (eso queda para una fase futura, no cubierta aquí).
 
@@ -256,7 +280,7 @@ Este proyecto se va a mostrar como parte de un portafolio de TI, así que ademá
 | Tests | Un puñado de tests con Vitest/Jest en las partes con lógica real: cálculo de duración del timer, validación de justificación obligatoria, filtro de tarjetas abiertas | No hace falta cobertura exhaustiva — unos pocos tests bien elegidos ya demuestran rigor |
 | CI | Un workflow simple de GitHub Actions (`lint` + `test` en cada push) | Gratis (repos públicos ilimitado, privados con minutos gratis) y es la prueba de que el proyecto no depende de "funciona en mi máquina" |
 | Documentación de API | Al menos un `docs/api.md` con los endpoints; opcionalmente anotarlos con OpenAPI/Swagger (swagger-ui es gratis) | Da peso técnico extra sin ser obligatorio para que la app funcione |
-| Evidencia visual | 1-2 capturas o un GIF corto mostrando: selección de tarjeta → cronómetro corriendo con la UI bloqueada → el Custom Field actualizado en Trello | Es lo más convincente para alguien que no va a clonar el repo y correrlo |
+| Evidencia visual | 1-2 capturas o un GIF corto mostrando: selección de tarjeta → cronómetro corriendo con la UI bloqueada → el comentario de auditoría publicado en Trello | Es lo más convincente para alguien que no va a clonar el repo y correrlo |
 | Demo en vivo (opcional, alto impacto) | Ya que el hosting gratuito está cubierto en §3, vale la pena desplegarlo de verdad y linkear la URL en el README en vez de dejarlo solo en local | Un link clicable pesa mucho más que "clona y corre" para quien revisa rápido |
 
 Nada de esto cambia el stack ni el alcance funcional ya definidos — es la capa de presentación/proceso que hace que el mismo proyecto se vea como trabajo profesional y no como script personal.

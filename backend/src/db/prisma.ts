@@ -10,7 +10,14 @@ import { PrismaClient } from "../../generated/prisma/client.js";
 // quiere evitar (ver docs/glosario-tecnico.md). libSQL usa binarios
 // precompilados por plataforma, sin ese requisito.
 const connectionString = process.env.DATABASE_URL ?? "file:./prisma/dev.db";
-const adapter = new PrismaLibSql({ url: connectionString });
+
+// En dev, DATABASE_URL apunta a un archivo local (file:./prisma/dev.db) y no
+// hace falta token. En UAT/producción con Turso, DATABASE_URL es una URL
+// libsql:// y Turso exige además un token de autenticación — ver
+// docs/despliegue.md. TURSO_AUTH_TOKEN queda vacío/ausente en dev sin problema
+// (PrismaLibSql lo ignora si el string de conexión no lo requiere).
+const authToken = process.env.TURSO_AUTH_TOKEN || undefined;
+const adapter = new PrismaLibSql({ url: connectionString, authToken });
 
 // Instancia única compartida por toda la app — evita abrir múltiples conexiones
 // a SQLite en desarrollo (por ejemplo cuando tsx recarga el módulo).

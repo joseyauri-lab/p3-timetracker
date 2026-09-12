@@ -2,7 +2,7 @@
 
 Registro de tiempo por tarea, integrado directamente con Trello — sin planillas paralelas ni doble captura de datos.
 
-![Status](https://img.shields.io/badge/status-en%20desarrollo-yellow)
+![Status](https://img.shields.io/badge/status-V1%20completa-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 ![Node](https://img.shields.io/badge/node-LTS-339933?logo=node.js&logoColor=white)
 ![React](https://img.shields.io/badge/frontend-React%20%2B%20Vite-61DAFB?logo=react&logoColor=white)
@@ -10,20 +10,36 @@ Registro de tiempo por tarea, integrado directamente con Trello — sin planilla
 
 ## Qué problema resuelve
 
-Registrar cuánto tiempo se dedica a cada tarjeta de Trello normalmente implica llevar una planilla aparte, o anotar el tiempo a mano en la descripción de la tarjeta. Esta app conecta directamente con un tablero de Trello existente, deja **cronometrar una tarea con un clic** (bloqueando el resto de la interfaz mientras el cronómetro corre, para evitar contar tiempo de dos tareas a la vez) o **ajustar el tiempo manualmente con una justificación obligatoria**, y escribe el resultado de vuelta en Trello — un campo numérico con el acumulado, más un comentario de auditoría por cada sesión.
+Registrar cuánto tiempo se dedica a cada tarjeta de Trello normalmente implica llevar una planilla aparte, o anotar el tiempo a mano en la descripción de la tarjeta. Esta app conecta directamente con un tablero de Trello existente, deja **cronometrar una tarea con un clic** (bloqueando el resto de la interfaz mientras el cronómetro corre, para evitar contar tiempo de dos tareas a la vez) o **ajustar el tiempo manualmente con una justificación obligatoria**, y deja un comentario de auditoría por cada sesión directamente en la tarjeta de Trello.
 
 ## Estado actual
 
-🚧 **Login real, listado de tableros/tarjetas y registro de tiempo funcionando de punta a punta.** Cada sesión de tiempo (cronómetro o ajuste manual) queda guardada localmente y se postea como comentario de auditoría en la tarjeta de Trello. Pendiente: escribir también el Custom Field numérico con el total en Trello (hoy solo el comentario). Ver el roadmap más abajo.
+✅ **V1 completa y funcionando de punta a punta:** login real vía Trello, listado de tableros/tarjetas, cronómetro server-side con resume real (sobrevive a cerrar la pestaña) y cierre automático si se abandona más de 12 horas, ajuste manual con justificación obligatoria, comentario de auditoría en Trello por cada sesión, token de Trello cifrado en reposo. El detalle de qué se decidió y por qué está en las [ADRs](docs/adr/README.md); qué hace la app exactamente, en las [historias de usuario](docs/historias-de-usuario.md). Ver el roadmap más abajo para lo que sigue.
 
 ## Documentación
 
-- [`docs/arquitectura-y-requisitos.md`](docs/arquitectura-y-requisitos.md) — arquitectura completa: stack, modelo de datos, integración con Trello, flujo funcional, requisitos para desarrollar.
+- [`docs/historias-de-usuario.md`](docs/historias-de-usuario.md) — qué hace la app, por historia de usuario con criterios de aceptación.
+- [`docs/arquitectura-y-requisitos.md`](docs/arquitectura-y-requisitos.md) — arquitectura (diagramas C4), modelo de datos, integración con Trello, flujo funcional.
+- [`docs/adr/`](docs/adr/README.md) — decisiones de arquitectura clave, una por archivo (formato MADR): por qué SQLite, por qué se descartó el Custom Field de Trello, por qué el límite de 12h, etc.
+- [`docs/openapi.yaml`](docs/openapi.yaml) — contrato de la API REST del backend (se puede abrir en [Swagger Editor](https://editor.swagger.io/) o cualquier visor de OpenAPI).
+- [`docs/guia-puesta-en-marcha.md`](docs/guia-puesta-en-marcha.md) — cómo instalar Node.js, correr el backend y el frontend, y configurar el API Key de Trello, paso a paso (ambiente de **desarrollo**).
+- [`docs/despliegue.md`](docs/despliegue.md) — cómo desplegar a **UAT y Producción** (Render + Turso), variables de entorno por ambiente, checklist post-deploy.
 - [`docs/guia-git-paso-a-paso.md`](docs/guia-git-paso-a-paso.md) — guía de Git usada para poner en marcha este mismo repositorio.
-- [`docs/guia-puesta-en-marcha.md`](docs/guia-puesta-en-marcha.md) — cómo instalar Node.js, correr el backend y el frontend, y configurar el API Key de Trello, paso a paso.
 - [`docs/glosario-tecnico.md`](docs/glosario-tecnico.md) — términos técnicos explicados en simple a medida que aparecen.
 - [`docs/como-funciona-registro-de-tiempo.md`](docs/como-funciona-registro-de-tiempo.md) — cómo quedó implementado el registro de tiempo: caché local, sincronización con Trello, y los conceptos técnicos detrás de cada pieza.
 - [`docs/estilo-visual.md`](docs/estilo-visual.md) — paleta de color y tipografía personal usada en la app.
+
+### Orden de lectura sugerido (para alguien nuevo en el proyecto)
+
+Si vas a retomar o desplegar este proyecto sin haber estado en su desarrollo, este orden evita saltos de contexto:
+
+1. **Este README** — de qué se trata y cómo se ve por fuera.
+2. [`docs/historias-de-usuario.md`](docs/historias-de-usuario.md) — qué hace, en términos de usuario.
+3. [`docs/arquitectura-y-requisitos.md`](docs/arquitectura-y-requisitos.md) + [`docs/adr/`](docs/adr/README.md) — cómo está construido y por qué se tomó cada decisión (léelos juntos: la arquitectura referencia la ADR correspondiente en cada punto donde hubo una decisión no obvia).
+4. [`docs/openapi.yaml`](docs/openapi.yaml) — el contrato exacto de la API, para quien vaya a tocar el backend o el frontend.
+5. [`docs/guia-puesta-en-marcha.md`](docs/guia-puesta-en-marcha.md) — levantarlo en tu máquina (desarrollo).
+6. [`docs/despliegue.md`](docs/despliegue.md) — llevarlo a UAT y Producción, cuando haga falta.
+7. [`docs/estilo-visual.md`](docs/estilo-visual.md) — si vas a tocar la interfaz.
 
 ## Stack tecnológico (costo cero)
 
@@ -33,7 +49,7 @@ Registrar cuánto tiempo se dedica a cada tarjeta de Trello normalmente implica 
 | Backend | Node.js + Express + TypeScript |
 | ORM | Prisma |
 | Base de datos | SQLite (un solo archivo, sin servidor) |
-| Integración | Trello REST API (OAuth + Custom Fields) |
+| Integración | Trello REST API (OAuth + comentarios de auditoría) |
 
 Detalle completo y justificación de cada elección en el documento de arquitectura.
 
@@ -52,8 +68,8 @@ El cronómetro vive en el backend (no solo en el navegador), así que cerrar la 
 
 1. Login con Trello (OAuth) → se listan los tableros abiertos de esa cuenta.
 2. Se elige un tablero → se listan sus tarjetas abiertas (no archivadas).
-3. Se selecciona una tarjeta → se muestra el tiempo ya acumulado y dos opciones: **Contabilizar** (cronómetro en vivo) o **Actualizar** (ajuste manual + justificación obligatoria).
-4. Al detener/confirmar, se guarda localmente y se postea un comentario de auditoría en la tarjeta de Trello.
+3. Se selecciona una tarjeta → se muestra el tiempo ya acumulado y dos opciones: **Contabilizar** (cronómetro en vivo) o **Actualizar** (ajuste manual + justificación obligatoria). Si la tarjeta ya tiene un cronómetro corriendo (propio o de antes), la app lo retoma en vez de ofrecer empezar uno nuevo.
+4. Al detener/confirmar, se guarda localmente y se postea un comentario de auditoría en la tarjeta de Trello. Un cronómetro olvidado por más de 12 horas se cierra solo, sin acreditar ese tiempo, dejando también su propio comentario de auditoría.
 
 ## Poner el proyecto en marcha
 
@@ -92,7 +108,11 @@ npm run dev                 # http://localhost:5173
 - [x] Cronómetro con bloqueo de UI
 - [x] Actualización manual con justificación obligatoria
 - [x] Comentario de auditoría en Trello por cada sesión de tiempo
-- [ ] Custom Field numérico en Trello con el acumulado total
+- [x] Resume real del cronómetro (sobrevive a cerrar la pestaña) + cierre automático a las 12h sin acreditar tiempo
+- [x] Token de Trello cifrado en reposo (AES-256-GCM)
+- [x] Documentación alineada a estándares actuales: historias de usuario, C4, ADRs, OpenAPI, guía de despliegue
+- ~~Custom Field numérico en Trello con el acumulado total~~ — evaluado y **descartado permanentemente**, no es un pendiente: Trello lo retiró de su capa gratuita y ya no permite habilitarlo por API (ver [ADR-0005](docs/adr/0005-descartar-custom-field-de-trello.md))
+- [ ] Checklist de seguridad pre-publicación (CORS, rate limiting, validación de origen del callback OAuth, no filtrar la API Key al bundle del frontend)
 - [ ] **Fase 2** (fuera de alcance de v1): repositorio histórico por tablero completado
 
 ## Licencia

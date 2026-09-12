@@ -46,9 +46,8 @@ timerRouter.post("/timer/start", async (req, res, next) => {
 
 // POST /api/timer/stop — detiene el cronómetro, calcula la duración final,
 // SUMA esa duración al acumulado local (el cronómetro siempre es incremental)
-// y postea el comentario de auditoría en Trello.
-// TODO (siguiente iteración): además del comentario, escribir el Custom Field
-// numérico con el total (ver ensureTimeCustomField en trelloClient.ts).
+// y postea el comentario de auditoría en Trello. No escribe ningún Custom
+// Field en Trello — se evaluó y se descartó, ver docs/adr/0005-descartar-custom-field-de-trello.md.
 timerRouter.post("/timer/stop", async (req, res, next) => {
   try {
     const { entryId } = req.body as { entryId?: number };

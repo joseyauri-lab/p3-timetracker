@@ -89,27 +89,11 @@ export async function getOpenLists(boardId: string, userToken: string): Promise<
   return data;
 }
 
-// TODO (siguiente iteración): habilitar el Power-Up "Custom Fields" en el tablero
-// si no lo está, y crear/ubicar el campo "Tiempo registrado (min)" — ver §7.2 del
-// documento de arquitectura. De momento se deja como función a completar.
-export async function ensureTimeCustomField(
-  _boardId: string,
-  _userToken: string,
-): Promise<string> {
-  throw new Error("TODO: implementar ensureTimeCustomField (ver docs/arquitectura-y-requisitos.md §7.2)");
-}
-
-export async function setCustomFieldValue(
-  cardId: string,
-  customFieldId: string,
-  minutes: number,
-  userToken: string,
-): Promise<void> {
-  await trelloApi.put(`/cards/${cardId}/customField/${customFieldId}/item`, {
-    value: { number: String(minutes) },
-    ...authParams(userToken),
-  });
-}
+// Nota: no hay funciones para leer/escribir Custom Fields de Trello aquí a
+// propósito — se evaluó esa vía y se descartó, ver
+// docs/adr/0005-descartar-custom-field-de-trello.md. El comentario de
+// auditoría (postAuditComment, abajo) es la única escritura que esta app
+// hace en Trello para registrar tiempo.
 
 export async function postAuditComment(
   cardId: string,

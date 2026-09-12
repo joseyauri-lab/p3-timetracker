@@ -1,0 +1,93 @@
+# Historias de usuario — P3-TimeTracker
+
+Este documento reconstruye, en retrospectiva, lo que la app ya hace como historias de usuario con criterios de aceptación — el formato moderno equivalente al antiguo "documento funcional". No se escribieron antes de construir cada pieza (partimos de la idea general en `arquitectura-y-requisitos.md` y fuimos ajustando en el camino); quedan documentadas ahora para que cualquier persona nueva entienda **qué** hace la app sin tener que leer el código.
+
+Formato: `Como <rol>, quiero <acción>, para <beneficio>` + criterios de aceptación verificables.
+
+---
+
+## Épica 1 — Autenticación con Trello
+
+### HU-01 — Conectar mi cuenta de Trello
+**Como** usuario, **quiero** conectar mi cuenta de Trello con un clic, **para** no tener que crear ni recordar una contraseña nueva para esta app.
+
+**Criterios de aceptación:**
+- Al hacer clic en "Conectar con Trello", soy redirigido a la pantalla oficial de autorización de Trello.
+- Si apruebo el acceso, vuelvo a la app ya con sesión iniciada, sin pasos adicionales.
+- Cada usuario autoriza con su propia cuenta — nadie necesita pedir o generar un token manualmente (ver `docs/adr/` para el porqué del flujo elegido).
+- Mi token de acceso se guarda cifrado en el servidor, nunca en texto plano (ver ADR-0006).
+
+---
+
+## Épica 2 — Navegación de tableros y tarjetas
+
+### HU-02 — Ver mis tableros organizados por workspace
+**Como** usuario con varios tableros (posiblemente en distintos workspaces de Trello), **quiero** verlos agrupados por workspace y ordenados alfabéticamente, **para** encontrar el que busco sin desplazarme por una lista plana.
+
+**Criterios de aceptación:**
+- Los tableros se agrupan bajo el nombre de su workspace de Trello; los que no pertenecen a ninguno caen en "Tableros personales".
+- Dentro de cada grupo, los tableros están ordenados alfabéticamente (sensible al español: tildes/mayúsculas no alteran el orden esperado).
+- Los grupos mismos también están ordenados alfabéticamente.
+
+### HU-03 — Ver las tarjetas de un tablero agrupadas por columna
+**Como** usuario, **quiero** ver las tarjetas de un tablero agrupadas por su columna de Trello y ordenadas alfabéticamente dentro de cada una, **para** ubicar una tarjeta puntual en tableros con muchas tarjetas.
+
+**Criterios de aceptación:**
+- Las columnas se muestran en el mismo orden en que aparecen en Trello (izquierda a derecha), no alfabético.
+- Las tarjetas dentro de cada columna sí están ordenadas alfabéticamente.
+- Una columna sin tarjetas igual se muestra (con su título, vacía).
+
+---
+
+## Épica 3 — Registro de tiempo
+
+### HU-04 — Contabilizar tiempo con un cronómetro en vivo
+**Como** usuario, **quiero** iniciar un cronómetro sobre una tarjeta mientras trabajo en ella, **para** registrar el tiempo real sin tener que calcularlo a mano después.
+
+**Criterios de aceptación:**
+- Al presionar "Contabilizar", arranca un cronómetro visible en pantalla completa.
+- La duración real se calcula en el servidor (`ahora − hora de inicio`), nunca contando el tiempo transcurrido en el navegador — cerrar la pestaña no altera el cálculo final.
+- Al presionar "Detener", el tiempo transcurrido (redondeado a minutos) se suma al acumulado de la tarjeta.
+- Se puede tener más de una tarjeta contabilizando en paralelo (caso válido aunque poco frecuente — ver HU-08).
+
+### HU-05 — Actualizar el tiempo manualmente, con justificación obligatoria
+**Como** usuario, **quiero** corregir el tiempo acumulado de una tarjeta a mano cuando me olvidé de detener el cronómetro, **para** que el registro final sea correcto sin perder trazabilidad de por qué cambió.
+
+**Criterios de aceptación:**
+- El formulario de "Actualizar" muestra el tiempo acumulado actual como referencia antes de pedir el nuevo valor.
+- El valor ingresado **reemplaza** el acumulado total — no se suma al existente.
+- La justificación es un campo de texto obligatorio; no se puede enviar vacío.
+- Queda guardada la diferencia entre el valor anterior y el nuevo, para que el historial siga siendo legible como una sucesión de cambios.
+
+### HU-06 — Ver el registro reflejado en Trello
+**Como** usuario (o alguien que supervisa el tablero), **quiero** ver cada sesión de tiempo como un comentario en la tarjeta de Trello, **para** tener trazabilidad sin depender de esta app para auditar.
+
+**Criterios de aceptación:**
+- Cada vez que se detiene un cronómetro o se confirma una actualización manual, se postea un comentario con el formato `Contabilizado: +00h 00m — Acumulado: 00h 00m` (o su equivalente para actualizaciones, incluyendo la justificación).
+- Si Trello no responde (caído, límite de solicitudes), el registro local no se pierde — el comentario queda pendiente de sincronizar, sin bloquear al usuario (ver ADR-0002).
+
+### HU-07 — Retomar un cronómetro después de cerrar la pestaña
+**Como** usuario, **quiero** que si cierro la pestaña con un cronómetro corriendo y vuelvo más tarde a esa misma tarjeta, la app me lleve directo a la pantalla de conteo, **para** confiar en que el tiempo no se pierde ni tengo que recordar reiniciar nada.
+
+**Criterios de aceptación:**
+- Al entrar a una tarjeta con un cronómetro activo (no vencido), la app muestra la pantalla de conteo automáticamente, sin pasos manuales.
+- Si el cronómetro lleva más de 12 horas corriendo sin que nadie lo haya detenido, se considera abandonado: se cierra automáticamente sin acreditar tiempo, y se dela un comentario de auditoría marcando el cierre automático (ver ADR-0004).
+
+### HU-08 — Detectar de un vistazo qué hay "en curso"
+**Como** usuario con varias tarjetas o tableros, **quiero** ver una marca visual en cualquier tarjeta o tablero que tenga un cronómetro corriendo, **para** ubicarlo sin tener que entrar a cada uno.
+
+**Criterios de aceptación:**
+- Una tarjeta con cronómetro activo muestra una etiqueta "En curso" en la lista de tarjetas.
+- Un tablero con al menos una tarjeta en curso muestra la misma marca en la lista de tableros.
+- Desde la pantalla del cronómetro, hay un enlace para volver a la lista de tarjetas sin detener el cronómetro activo (para poder atender otra tarjeta en paralelo).
+
+---
+
+## Épica 4 — Identidad visual
+
+### HU-09 — Una identidad visual propia, no la del empleador
+**Como** autor del proyecto (para fines de portafolio), **quiero** que la app tenga una paleta de colores y tipografía propias, distintas de las que uso en mi trabajo, **para** que el proyecto se lea como una pieza personal e independiente.
+
+**Criterios de aceptación:**
+- Paleta y tipografía definidas y documentadas en `docs/estilo-visual.md`, aplicadas de forma consistente en todas las pantallas.
+- El diseño es responsivo: usable tanto en escritorio como en un teléfono.
