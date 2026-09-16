@@ -200,8 +200,13 @@ Trello limita a ~300 solicitudes/10s por API key y ~100/10s por token — muy po
 
 - El token de Trello **se guarda cifrado en reposo** con AES-256-GCM (`backend/src/services/cryptoService.ts`), clave de 32 bytes en la variable de entorno `ENCRYPTION_KEY`, nunca en el repo — ver [ADR-0006](adr/0006-cifrado-del-token-de-trello-en-reposo.md) para el detalle y las alternativas descartadas.
 - `.env` con `TRELLO_API_KEY`, `TRELLO_API_SECRET`, `ENCRYPTION_KEY` — excluido de git vía `.gitignore`. Cada ambiente (dev, UAT, producción) usa su propia `ENCRYPTION_KEY`, nunca la misma entre ambientes (ver `docs/despliegue.md`).
-- Si se despliega públicamente en algún momento, servir todo por HTTPS (los free tiers de Render/Vercel lo dan por defecto).
-- Checklist de seguridad pre-publicación (CORS, rate limiting, validación de origen del callback OAuth, no filtrar la API Key al bundle del frontend): pendiente, se aborda una vez cerrada la restructuración de documentación en curso.
+- **HTTPS:** Render lo fuerza automáticamente en todo tráfico (redirect HTTP→HTTPS no desactivable) — no hace falta ningún código propio para esto.
+- **CORS:** un único origen permitido (`env.frontendUrl`, nunca `"*"`), métodos y headers explícitos.
+- **Rate limiting:** `express-rate-limit` sobre toda la API, con un límite más estricto sobre el intercambio de token con Trello.
+- **API Key de Trello:** vive solo en el backend, nunca llega al bundle del frontend (verificado — el frontend solo recibe la URL de autorización ya armada).
+- **Login CSRF:** parámetro `state` propio (Trello no lo incluye en el flujo simple de token) para que un link de callback capturado por un tercero no pueda hacer que otra persona complete el login con una cuenta que no es la suya.
+
+Checklist completo, con el porqué de cada punto y las alternativas descartadas, en [ADR-0007](adr/0007-checklist-de-seguridad-pre-publicacion.md).
 
 ---
 

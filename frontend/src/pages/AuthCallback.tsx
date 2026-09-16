@@ -21,6 +21,17 @@ export function AuthCallback() {
       return;
     }
 
+    // Verifica el "state" contra el que guardamos antes de salir a Trello
+    // (ver Login.tsx y el comentario en auth.routes.ts) — si no coincide, no
+    // seguimos con este token aunque Trello lo haya entregado igual.
+    const expectedState = sessionStorage.getItem("trelloOAuthState");
+    sessionStorage.removeItem("trelloOAuthState"); // de un solo uso, se borre o no coincida
+    const returnedState = new URLSearchParams(window.location.search).get("state");
+    if (!expectedState || returnedState !== expectedState) {
+      setError("No se pudo verificar el origen de la conexión con Trello. Intenta conectar de nuevo.");
+      return;
+    }
+
     apiFetch<{ userId: number; username: string }>("/api/auth/trello/session", {
       method: "POST",
       body: JSON.stringify({ token }),

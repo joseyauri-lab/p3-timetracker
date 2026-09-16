@@ -18,6 +18,7 @@ build/
 *.sqlite
 *.sqlite3
 backend/prisma/dev.db
+backend/src/generated/
 backend/generated/
 
 # Logs

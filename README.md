@@ -112,7 +112,7 @@ npm run dev                 # http://localhost:5173
 - [x] Token de Trello cifrado en reposo (AES-256-GCM)
 - [x] Documentación alineada a estándares actuales: historias de usuario, C4, ADRs, OpenAPI, guía de despliegue
 - ~~Custom Field numérico en Trello con el acumulado total~~ — evaluado y **descartado permanentemente**, no es un pendiente: Trello lo retiró de su capa gratuita y ya no permite habilitarlo por API (ver [ADR-0005](docs/adr/0005-descartar-custom-field-de-trello.md))
-- [ ] Checklist de seguridad pre-publicación (CORS, rate limiting, validación de origen del callback OAuth, no filtrar la API Key al bundle del frontend)
+- [x] Checklist de seguridad pre-publicación: HTTPS (vía Render), CORS explícito, rate limiting, protección contra login CSRF (`state`), API Key de Trello confirmada fuera del bundle del frontend (ver [ADR-0007](docs/adr/0007-checklist-de-seguridad-pre-publicacion.md))
 - [ ] **Fase 2** (fuera de alcance de v1): repositorio histórico por tablero completado
 
 ## Licencia

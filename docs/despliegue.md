@@ -127,7 +127,7 @@ de Render completamente separados, aunque apunten al mismo repo.
    npm install && npx prisma generate && npm run build
    ```
    El `npx prisma generate` es fácil de olvidar y el síntoma si falta es
-   confuso (`Cannot find module '../../generated/prisma/client.js'`) — Render
+   confuso (`Cannot find module '../generated/prisma/client.js'`) — Render
    instala dependencias limpias en cada build, así que el cliente de Prisma
    generado nunca "ya está ahí" como podría estarlo en tu máquina.
 5. **Start Command:** `npm start` (ejecuta `node dist/index.js`, definido en `backend/package.json`).
@@ -251,7 +251,8 @@ Después de cada deploy a UAT o Producción, antes de darlo por bueno:
 
 | Síntoma | Causa probable |
 |---|---|
-| `Cannot find module '../../generated/prisma/client.js'` en el build de Render | Falta `npx prisma generate` en el Build Command (§3, paso 4) |
+| `Cannot find module '../generated/prisma/client.js'` en el build de Render | Falta `npx prisma generate` en el Build Command (§3, paso 4) |
+| `error TS6059: ... is not under 'rootDir'` en el build de Render | El cliente de Prisma se generó fuera de `src/` — ya corregido en `schema.prisma` (el `output` del generador apunta a `src/generated/prisma`, adentro de `rootDir`); si volvés a ver esto es porque alguien cambió esa ruta de vuelta hacia afuera de `src/` |
 | Error 500 al listar tableros/tarjetas, recién desplegado | La migración no se aplicó a esa base de Turso (§2.1) |
 | Login funciona en dev pero no en UAT/Producción | Falta agregar el dominio a Allowed Origins en Trello (§5) |
 | Error de CORS en la consola del navegador | `FRONTEND_URL` del backend no coincide exactamente con la URL real del frontend (con o sin `www`, con o sin `/` final) |

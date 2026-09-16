@@ -14,7 +14,15 @@ export function Login() {
     setLoading(true);
     setError(null);
     try {
-      const { url } = await apiFetch<{ url: string }>("/api/auth/trello/authorize-url");
+      // Valor aleatorio de un solo uso para protegerse de "login CSRF" — ver
+      // el comentario en backend/src/routes/auth.routes.ts y ADR-0007.
+      // AuthCallback.tsx lo compara contra este mismo valor al volver de Trello.
+      const state = crypto.randomUUID();
+      sessionStorage.setItem("trelloOAuthState", state);
+
+      const { url } = await apiFetch<{ url: string }>(
+        `/api/auth/trello/authorize-url?state=${encodeURIComponent(state)}`,
+      );
       window.location.href = url;
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo iniciar la conexión con Trello");

@@ -26,6 +26,13 @@ info:
       [ADR-0004](adr/0004-limite-12h-cronometros-abandonados.md)), los
       endpoints que listan/leen tarjetas y `POST /timer/start` lo devuelven en
       vez de crear uno nuevo.
+    - Toda la API está detrás de rate limiting (300 req/15min por IP; 20
+      req/15min sobre `POST /auth/trello/session` en particular) — ver
+      [ADR-0007](adr/0007-checklist-de-seguridad-pre-publicacion.md). Un
+      cliente que exceda el límite recibe `429` con
+      `{ "error": "Demasiadas solicitudes..." }`, no documentado como
+      respuesta explícita en cada endpoint de abajo por brevedad, pero se
+      aplica a todos.
   contact:
     name: Jose (autor del proyecto)
 
@@ -174,6 +181,21 @@ paths:
         Devuelve la URL a la que el frontend debe redirigir para iniciar el login
         (flujo simple de token de Trello — no requiere el header x-trello-token,
         es el único endpoint público de la API).
+      security: [] # público a propósito, no un olvido — ver la nota de arriba
+      parameters:
+        - name: state
+          in: query
+          required: false
+          description: >
+            Valor aleatorio de un solo uso generado por el frontend antes de
+            llamar este endpoint, para protegerse de login CSRF — ver
+            ADR-0007. Si se envía, viaja como query param dentro de
+            `return_url` y Trello lo devuelve intacto junto con el token; si
+            no tiene el formato esperado, se ignora silenciosamente (no
+            rompe el flujo, solo se pierde la protección).
+          schema:
+            type: string
+            pattern: "^[A-Za-z0-9_-]{8,128}$"
       responses:
         "200":
           description: OK
@@ -194,6 +216,7 @@ paths:
         El frontend llama esto tras recibir el token en el fragmento de la URL
         (#token=...) que devuelve el redirect de Trello. El token se guarda
         cifrado en reposo (ver ADR-0006); nunca se persiste en texto plano.
+      security: [] # el token viaja en el body, no como header de autenticación de este request
       requestBody:
         required: true
         content:
