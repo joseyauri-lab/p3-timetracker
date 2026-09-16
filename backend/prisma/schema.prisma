@@ -2,7 +2,12 @@
 
 generator client {
   provider = "prisma-client"
-  output   = "../generated/prisma"
+  // Dentro de src/ (no ../generated/prisma) a propósito: "tsc" (usado por
+  // `npm run build`) exige que todo archivo que termine en el programa de
+  // compilación esté bajo `rootDir` (ver tsconfig.json, rootDir: "src") — un
+  // cliente generado fuera de src/ rompe el build con TS6059 "is not under
+  // 'rootDir'", aunque `npm run dev` (que usa tsx, no tsc) nunca lo detecta.
+  output   = "../src/generated/prisma"
 }
 
 // Prisma 7: la conexión ya no se declara aquí con `url` — vive en prisma.config.ts

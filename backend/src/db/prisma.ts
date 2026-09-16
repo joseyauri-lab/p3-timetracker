@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { PrismaLibSql } from "@prisma/adapter-libsql";
-import { PrismaClient } from "../../generated/prisma/client.js";
+import { PrismaClient } from "../generated/prisma/client.js";
 
 // Prisma 7 ya no acepta la cadena de conexión dentro de schema.prisma — hay que
 // construir un "driver adapter" y pasárselo a PrismaClient explícitamente.
