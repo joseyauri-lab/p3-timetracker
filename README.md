@@ -69,7 +69,7 @@ El cronómetro vive en el backend (no solo en el navegador), así que cerrar la 
 
 1. Login con Trello (OAuth) → se listan los tableros abiertos de esa cuenta.
 2. Se elige un tablero → se listan sus tarjetas abiertas (no archivadas).
-3. Se selecciona una tarjeta → se muestra el tiempo ya acumulado y dos opciones: **Contabilizar** (cronómetro en vivo) o **Actualizar** (ajuste manual + justificación obligatoria). Si la tarjeta ya tiene un cronómetro corriendo (propio o de antes), la app lo retoma en vez de ofrecer empezar uno nuevo.
+3. Se selecciona una tarjeta → se muestra tu tiempo, el de todos y dos opciones: **Contabilizar** (cronómetro en vivo) o **Actualizar** (ajuste manual + justificación obligatoria). Si ya tienes un cronómetro corriendo en la tarjeta, la app lo retoma en vez de ofrecer empezar uno nuevo.
 4. Al detener/confirmar, se guarda localmente y se postea un comentario de auditoría en la tarjeta de Trello. Un cronómetro olvidado por más de 12 horas se cierra solo, sin acreditar ese tiempo, dejando también su propio comentario de auditoría.
 
 ## Poner el proyecto en marcha
@@ -93,8 +93,7 @@ npm run dev                 # http://localhost:3001 — probar con GET /health
 ```
 cd frontend
 npm install
-cp .env.example .env        # por defecto ya apunta a http://localhost:3001
-npm run dev                 # http://localhost:5173
+npm run dev                 # http://localhost:5173 (lleva /api al backend en el puerto 3001)
 ```
 
 > El backend y el frontend son dos proyectos npm independientes (cada uno con su propio `package.json`), así que `npm install` se corre una vez en cada carpeta, no en la raíz del repo.
@@ -114,7 +113,8 @@ npm run dev                 # http://localhost:5173
 - [x] Token de Trello cifrado en reposo (AES-256-GCM)
 - [x] Documentación alineada a estándares actuales: historias de usuario, C4, ADRs, OpenAPI, guía de despliegue
 - ~~Custom Field numérico en Trello con el acumulado total~~ — evaluado y **descartado permanentemente**, no es un pendiente: Trello lo retiró de su capa gratuita y ya no permite habilitarlo por API (ver [ADR-0005](docs/adr/0005-descartar-custom-field-de-trello.md))
-- [x] Checklist de seguridad pre-publicación: HTTPS (vía Render), CORS explícito, rate limiting, protección contra login CSRF (`state`), API Key de Trello confirmada fuera del bundle del frontend (ver [ADR-0007](docs/adr/0007-checklist-de-seguridad-pre-publicacion.md))
+- [x] Checklist de seguridad pre-publicación: HTTPS (vía Render), rate limiting, protección contra login CSRF (`state`), API Key de Trello confirmada fuera del bundle del frontend (ver [ADR-0007](docs/adr/0007-checklist-de-seguridad-pre-publicacion.md))
+- [x] Sesiones en el servidor, un cronómetro por persona y corrección solo de las horas propias (ver [ADR-0010](docs/adr/0010-sesiones-en-el-servidor-y-uso-en-equipo.md))
 - [ ] **Fase 2** (fuera de alcance de v1): repositorio histórico por tablero completado
 
 ## Licencia

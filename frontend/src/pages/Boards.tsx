@@ -1,14 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { apiFetch } from "../lib/api";
-import { getTrelloToken, clearSession } from "../lib/session";
 
-interface TrelloBoard {
-  id: string;
+interface Board {
+  id: number;
   name: string;
-  closed: boolean;
-  organizationName: string | null;
-  hasActiveTimer: boolean;
+  groupName: string | null;
+  hasMyTimer: boolean;
 }
 
 const SIN_WORKSPACE = "Tableros personales";
@@ -16,10 +14,10 @@ const SIN_WORKSPACE = "Tableros personales";
 // Agrupa por workspace y ordena alfabéticamente — tanto los grupos como los
 // tableros dentro de cada uno — para que sea fácil ubicar un tablero puntual
 // cuando la cuenta tiene varios (ver conversación de ajustes de L&F).
-function groupByWorkspace(boards: TrelloBoard[]): [string, TrelloBoard[]][] {
-  const groups = new Map<string, TrelloBoard[]>();
+function groupByWorkspace(boards: Board[]): [string, Board[]][] {
+  const groups = new Map<string, Board[]>();
   for (const board of boards) {
-    const key = board.organizationName ?? SIN_WORKSPACE;
+    const key = board.groupName ?? SIN_WORKSPACE;
     const list = groups.get(key) ?? [];
     list.push(board);
     groups.set(key, list);
@@ -35,28 +33,27 @@ function groupByWorkspace(boards: TrelloBoard[]): [string, TrelloBoard[]][] {
 
 export function Boards() {
   const navigate = useNavigate();
-  const [boards, setBoards] = useState<TrelloBoard[]>([]);
+  const [boards, setBoards] = useState<Board[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const trelloToken = getTrelloToken();
-    if (!trelloToken) {
-      navigate("/", { replace: true });
-      return;
-    }
-
-    apiFetch<TrelloBoard[]>("/api/boards", { trelloToken })
+    apiFetch<Board[]>("/api/boards")
       .then(setBoards)
       .catch((err) => {
         setError(err instanceof Error ? err.message : "No se pudieron cargar los tableros");
       })
       .finally(() => setLoading(false));
-  }, [navigate]);
+  }, []);
 
-  function handleLogout() {
-    clearSession();
-    navigate("/", { replace: true });
+  async function handleLogout() {
+    try {
+      await apiFetch("/api/auth/logout", { method: "POST" });
+      navigate("/", { replace: true });
+    } catch {
+      // Ir al inicio daría a entender que la sesión se cerró, y sigue abierta.
+      setError("No se pudo cerrar la sesión. Intenta de nuevo.");
+    }
   }
 
   const groups = groupByWorkspace(boards);
@@ -89,12 +86,12 @@ export function Boards() {
                   <Link
                     to={`/boards/${board.id}`}
                     className={`flex items-center gap-2 rounded-lg border p-4 transition-colors ${
-                      board.hasActiveTimer
+                      board.hasMyTimer
                         ? "border-warm bg-warm-tint/50 hover:border-warm-dark"
                         : "border-border bg-surface hover:border-primary hover:bg-primary-tint"
                     }`}
                   >
-                    {board.hasActiveTimer && (
+                    {board.hasMyTimer && (
                       <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-warm-tint px-2 py-0.5 text-xs font-semibold text-warm-dark">
                         <span className="h-1.5 w-1.5 rounded-full bg-current" />
                         En curso

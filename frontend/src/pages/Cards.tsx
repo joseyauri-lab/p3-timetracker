@@ -1,31 +1,24 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { apiFetch } from "../lib/api";
-import { getTrelloToken } from "../lib/session";
-import { formatMinutes } from "../lib/format";
+import { formatMinutes, othersLabel } from "../lib/format";
 
-interface TrelloList {
+interface Column {
   id: string;
   name: string;
 }
 
-interface ActiveTimerInfo {
-  entryId: number;
-  startedAt: string;
-}
-
-interface TrelloCardWithTime {
-  id: string;
+interface Card {
+  id: number;
   name: string;
-  idList: string;
-  closed: boolean;
-  accumulatedMinutes: number;
-  activeTimer: ActiveTimerInfo | null;
+  columnId: string;
+  totalMinutes: number; // entre todas las personas
+  timers: { mine: object | null; others: number };
 }
 
 interface CardsResponse {
-  lists: TrelloList[];
-  cards: TrelloCardWithTime[];
+  columns: Column[];
+  cards: Card[];
 }
 
 const SIN_COLUMNA = "Sin columna";
@@ -34,18 +27,18 @@ const collator = new Intl.Collator("es", { sensitivity: "base" });
 // Agrupa las tarjetas por columna (lista) del tablero, respetando el orden
 // real de columnas de Trello (izquierda a derecha), y ordena alfabéticamente
 // las tarjetas dentro de cada columna.
-function groupByList(lists: TrelloList[], cards: TrelloCardWithTime[]): [string, TrelloCardWithTime[]][] {
-  const nameById = new Map(lists.map((list) => [list.id, list.name]));
-  const groups = new Map<string, TrelloCardWithTime[]>();
+function groupByColumn(columns: Column[], cards: Card[]): [string, Card[]][] {
+  const nameById = new Map(columns.map((column) => [column.id, column.name]));
+  const groups = new Map<string, Card[]>();
 
   // Primero las columnas reales, en su orden — así una columna vacía también
   // se ve en la pantalla, no solo las que tienen tarjetas.
-  for (const list of lists) {
-    groups.set(list.name, []);
+  for (const column of columns) {
+    groups.set(column.name, []);
   }
 
   for (const card of cards) {
-    const key = nameById.get(card.idList) ?? SIN_COLUMNA;
+    const key = nameById.get(card.columnId) ?? SIN_COLUMNA;
     const list = groups.get(key) ?? [];
     list.push(card);
     groups.set(key, list);
@@ -60,31 +53,24 @@ function groupByList(lists: TrelloList[], cards: TrelloCardWithTime[]): [string,
 
 export function Cards() {
   const { boardId } = useParams();
-  const navigate = useNavigate();
-  const [lists, setLists] = useState<TrelloList[]>([]);
-  const [cards, setCards] = useState<TrelloCardWithTime[]>([]);
+  const [columns, setColumns] = useState<Column[]>([]);
+  const [cards, setCards] = useState<Card[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const trelloToken = getTrelloToken();
-    if (!trelloToken) {
-      navigate("/", { replace: true });
-      return;
-    }
-
-    apiFetch<CardsResponse>(`/api/boards/${boardId}/cards`, { trelloToken })
+    apiFetch<CardsResponse>(`/api/boards/${boardId}/cards`)
       .then((data) => {
-        setLists(data.lists);
+        setColumns(data.columns);
         setCards(data.cards);
       })
       .catch((err) => {
         setError(err instanceof Error ? err.message : "No se pudieron cargar las tarjetas");
       })
       .finally(() => setLoading(false));
-  }, [boardId, navigate]);
+  }, [boardId]);
 
-  const groups = groupByList(lists, cards);
+  const groups = groupByColumn(columns, cards);
 
   return (
     <div className="mx-auto max-w-2xl p-4 sm:p-8">
@@ -112,22 +98,25 @@ export function Cards() {
                     <Link
                       to={`/boards/${boardId}/cards/${card.id}`}
                       className={`flex flex-col gap-1 rounded-lg border p-4 transition-colors sm:flex-row sm:items-center sm:justify-between sm:gap-4 ${
-                        card.activeTimer
+                        card.timers.mine
                           ? "border-warm bg-warm-tint/50 hover:border-warm-dark"
                           : "border-border bg-surface hover:border-primary hover:bg-primary-tint"
                       }`}
                     >
                       <span className="flex min-w-0 flex-wrap items-center gap-2 sm:flex-1">
-                        {card.activeTimer && (
+                        {card.timers.mine && (
                           <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-warm-tint px-2 py-0.5 text-xs font-semibold text-warm-dark">
                             <span className="h-1.5 w-1.5 rounded-full bg-current" />
                             En curso
                           </span>
                         )}
                         <span className="break-words">{card.name}</span>
+                        {card.timers.others > 0 && (
+                          <span className="text-xs text-ink-soft">{othersLabel(card.timers.others)}</span>
+                        )}
                       </span>
                       <span className="shrink-0 whitespace-nowrap font-mono text-sm text-ink-soft">
-                        {formatMinutes(card.accumulatedMinutes)}
+                        {formatMinutes(card.totalMinutes)}
                       </span>
                     </Link>
                   </li>

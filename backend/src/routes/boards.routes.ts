@@ -1,45 +1,31 @@
 import { Router, type Response } from "express";
-import { getOpenBoards, getOrganizations } from "../services/trelloClient.js";
-import { requireUser, type AuthLocals } from "../middleware/requireUser.js";
-import { getBoardIdsWithActiveTimers } from "../services/timerLifecycle.js";
+import { requireSession, type AuthLocals } from "../middleware/session.js";
+import { openConnection } from "../services/connections.js";
+import { getBoardIdsWithMyTimers } from "../services/timerLifecycle.js";
 import { saveBoard } from "../services/workItems.js";
 
 export const boardsRouter = Router();
-boardsRouter.use(requireUser);
+boardsRouter.use(requireSession);
 
-// Requiere el token de Trello del usuario en el header x-trello-token.
-// TODO (siguiente iteración): reemplazar esto por una sesión real en vez de
-// pasar el token en cada request.
-boardsRouter.get("/", async (_req, res: Response<unknown, AuthLocals>, next) => {
-  try {
-    const { user, trelloToken: token } = res.locals;
+// GET /api/boards — los tableros abiertos de las cuentas conectadas de la persona. De
+// paso guarda cada uno en la copia local, que es de donde salen sus ids.
+boardsRouter.get("/", async (_req, res: Response<unknown, AuthLocals>) => {
+  const { user } = res.locals;
 
-    const [boards, organizations] = await Promise.all([
-      getOpenBoards(token),
-      getOrganizations(token),
-    ]);
-    const orgNameById = new Map(organizations.map((org) => [org.id, org.displayName || org.name]));
-
-    // Cacheamos cada tablero visto en la BD local — es lo que permite que,
-    // al entrar a sus tarjetas, ya exista la fila padre para guardar el
-    // acumulado de tiempo (ver cards.routes.ts y docs/arquitectura-y-requisitos.md §5).
-    await Promise.all(boards.map(saveBoard));
-
-    // Qué tableros tienen al menos una tarjeta con el cronómetro corriendo —
-    // se resuelve contra la caché local, sin volver a pedirle las tarjetas a
-    // Trello (ver timerLifecycle.ts).
-    const activeBoardIds = await getBoardIdsWithActiveTimers(user.id, token);
-
-    // El frontend agrupa por workspace y ordena alfabéticamente — le mandamos
-    // el nombre ya resuelto para que no tenga que hacer un segundo join.
-    res.json(
-      boards.map((board) => ({
-        ...board,
-        organizationName: board.idOrganization ? (orgNameById.get(board.idOrganization) ?? null) : null,
-        hasActiveTimer: activeBoardIds.has(board.id),
-      })),
-    );
-  } catch (err) {
-    next(err);
-  }
+  const perConnection = await Promise.all(
+    user.connections.map(async ({ provider }) => {
+      const { api, token } = openConnection(user.connections, provider);
+      const boards = await api.getBoards(token);
+      return Promise.all(
+        boards.map(async (board) => ({
+          id: (await saveBoard(provider, board)).id,
+          name: board.name,
+          groupName: board.groupName,
+        })),
+      );
+    }),
+  );
+  const boards = perConnection.flat();
+  const active = await getBoardIdsWithMyTimers(boards.map((board) => board.id), user.id);
+  res.json(boards.map((board) => ({ ...board, hasMyTimer: active.has(board.id) })));
 });

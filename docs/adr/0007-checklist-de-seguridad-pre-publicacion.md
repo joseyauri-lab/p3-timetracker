@@ -1,6 +1,6 @@
 # ADR-0007: Checklist de seguridad pre-publicación
 
-- **Estado:** Aceptada
+- **Estado:** Aceptada. El [ADR-0010](0010-sesiones-en-el-servidor-y-uso-en-equipo.md) reemplaza los puntos 2 (CORS) y 4 (límite de solicitudes).
 - **Fecha:** 2026-09-15
 
 ## Contexto

@@ -22,7 +22,7 @@ misma arquitectura) no tropiece dos veces con lo mismo.
 
 El mismo código (el mismo commit) se despliega tal cual a UAT y a Producción. Lo
 único que cambia entre un ambiente y otro son **variables de entorno**: qué base
-de datos usar, qué dominio de frontend aceptar en CORS, qué clave de cifrado
+de datos usar, a qué frontend vuelve Trello, qué clave de cifrado
 usar. Nunca se edita código para "apuntarlo" a un ambiente — si en algún momento
 sientes que necesitas hacer eso, es una señal de que algo se filtró como
 hardcodeado y hay que sacarlo a una variable de entorno.
@@ -145,7 +145,7 @@ detectar este tipo de error antes de que lo haga Render, un paso más tarde.
    | `TRELLO_API_KEY` | La misma API Key de Trello que usas en dev (es a nivel de aplicación, no cambia por ambiente ni por usuario final — ver §5) |
    | `TRELLO_API_SECRET` | Idem |
    | `ENCRYPTION_KEY` | Una clave **nueva y distinta** para cada ambiente — genera cada una con `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` y nunca reutilices la de dev ni la de otro ambiente (ver [ADR-0006](adr/0006-cifrado-del-token-de-trello-en-reposo.md)) |
-   | `FRONTEND_URL` | Al crear el backend todavía no existe el frontend — dejalo como `http://localhost:5173` de arranque y volvé a este paso para actualizarlo con la URL real una vez creado el Static Site (§4). No te saltes ese regreso: mientras quede el placeholder, CORS va a rechazar cualquier request real del frontend desplegado. |
+   | `FRONTEND_URL` | Al crear el backend todavía no existe el frontend — dejalo como `http://localhost:5173` de arranque y volvé a este paso para actualizarlo con la URL real una vez creado el Static Site (§4). No te saltes ese regreso: es a donde vuelve Trello después de autorizar, y si no empieza con `https://` la cookie de sesión queda sin protección. |
    | `PORT` | **No la agregues.** Render inyecta su propia `PORT` y controla el binding del puerto — setearla a mano puede romper el enrutamiento. `env.ts` ya lee `process.env.PORT` sin que haga falta declararla vos. |
 
    Si vas a copiar variables de tu `.env` local con la opción "Add from .env"
@@ -172,41 +172,43 @@ También dos veces — UAT y Producción.
 2. **Root Directory:** `frontend`.
 3. **Build Command:** `npm install && npm run build`
 4. **Publish Directory:** `dist`
-5. **Environment Variables:**
+5. **Environment Variables:** ninguna. (`VITE_API_URL` se usó hasta diciembre de 2026.)
 
-   | Variable | Valor |
-   |---|---|
-   | `VITE_API_URL` | La URL pública del backend de ESE MISMO ambiente (§3) |
+6. **Reglas de reescritura (obligatorias).** En **Redirects/Rewrites**, agrega estas dos, en este orden:
 
-   Importante: Vite "hornea" (inlinea) estas variables **en el momento del
-   build**, no las lee en tiempo de ejecución como el backend — si cambias
-   `VITE_API_URL` en Render después de un deploy, no alcanza con reiniciar el
-   servicio, hay que disparar un nuevo build para que el valor nuevo quede
-   dentro del HTML/JS generado.
+   | Source | Destination | Action |
+   |---|---|---|
+   | `/api/*` | `https://<URL del backend de este ambiente>/api/*` | **Rewrite** |
+   | `/*` | `/index.html` | **Rewrite** (no "Redirect" — son dos acciones distintas en el menú) |
 
-6. **Regla de reescritura para las rutas del frontend (obligatorio, no es opcional):**
+   **La primera** hace que el navegador vea la página y la API en un solo dominio,
+   que es lo que necesita la cookie de sesión ([ADR-0010](adr/0010-sesiones-en-el-servidor-y-uso-en-equipo.md)).
+   Para comprobarla, abre `https://<URL del frontend>/api/auth/trello/authorize-url`:
+   debe verse un texto que empieza con `{"url":`. Si aparece la app, la regla
+   quedó después de `/*`.
+
+   **La segunda** es para las rutas del frontend.
    Esta app usa rutas del lado del cliente (React Router) — por ejemplo
    `/auth/callback`, a la que Trello redirige después del login. Un Static
    Site de Render por defecto busca un archivo físico en esa ruta, no lo
    encuentra (solo existe `index.html`) y devuelve **"Not Found"** — el login
    con Trello se completa del lado de Trello, pero la app nunca llega a
-   procesarlo. Antes de dar el frontend por terminado, andá a la sección
-   **"Redirects/Rewrites"** del servicio y agregá:
+   procesarlo.
 
-   | Source | Destination | Action |
-   |---|---|---|
-   | `/*` | `/index.html` | **Rewrite** (no "Redirect" — son dos acciones distintas en el menú) |
-
-   Se aplica al instante, sin necesidad de un build nuevo.
+   Las reglas se aplican al instante, sin necesidad de un build nuevo.
 
 7. Auto-Deploy: mismo criterio que el backend — automático en UAT, manual en Producción.
 
 Con la URL pública del frontend (algo como
 `https://p3-timetracker-uat.onrender.com`), volvé al backend de ese mismo
-ambiente (§3, paso 7) y completá `FRONTEND_URL` con ese valor exacto — es lo
-que usa `cors()` en `backend/src/app.ts` para decidir qué origen aceptar.
+ambiente (§3, paso 7) y completá `FRONTEND_URL` con ese valor exacto — es a
+donde vuelve Trello después de autorizar.
 Guardar ese cambio dispara un redeploy automático del backend; esperá a que
 termine antes de probar el login end-to-end.
+
+**Para volver a una versión anterior,** haz Rollback en el frontend **y** en el
+backend: versiones distintas de uno y otro pueden no entenderse. Las reglas de
+reescritura pueden quedarse.
 
 ---
 
@@ -248,7 +250,6 @@ UAT/Producción y no en dev.
 | `TRELLO_API_KEY` / `TRELLO_API_SECRET` | igual en los 3 ambientes (a nivel app, no por usuario) | | |
 | `ENCRYPTION_KEY` | clave de dev | clave propia de UAT | clave propia de Producción — **las 3 distintas, nunca compartidas** |
 | `FRONTEND_URL` (backend) | `http://localhost:5173` | URL del Static Site de UAT | URL del Static Site de Producción |
-| `VITE_API_URL` (frontend) | `http://localhost:3001` | URL del backend de UAT | URL del backend de Producción |
 | `PORT` | (no se define — la usa `npm run dev` por defecto) | (no se define — Render la inyecta) | (no se define — Render la inyecta) |
 
 ---
@@ -257,12 +258,13 @@ UAT/Producción y no en dev.
 
 Después de cada deploy a UAT o Producción, antes de darlo por bueno:
 
-- [ ] Abrir la URL del frontend → aparece la pantalla de login (no una pantalla en blanco ni un error de CORS en la consola del navegador).
+- [ ] Abrir la URL del frontend → aparece la pantalla de login (no una pantalla en blanco).
 - [ ] "Conectar con Trello" → completa el flujo de autorización → vuelve a la app ya logueado (si la pantalla queda "pensando" más de un minuto, revisá primero si es el cold start del free tier — ver §8 — antes de asumir que algo está roto).
 - [ ] La lista de tableros carga (confirma que el backend llega a Supabase).
 - [ ] Entrar a un tablero → las tarjetas cargan con su tiempo acumulado (probablemente 0 la primera vez).
 - [ ] "Contabilizar" en una tarjeta de prueba → esperar **al menos 60-90 segundos reales** (no unos pocos segundos) → "Detener" → el acumulado sube y aparece el comentario de auditoría en la tarjeta de Trello real. Nota: la duración se redondea al minuto más cercano (una sesión de prueba de pocos segundos redondea a `+00h 00m` — es el comportamiento esperado, no un error; para ver el acumulado subir de forma clara, la sesión de prueba tiene que durar 30 segundos o más).
-- [ ] "Actualizar" con una justificación → el acumulado se reemplaza por el valor indicado (no se suma).
+- [ ] "Actualizar" con una justificación → "Tu tiempo" se reemplaza por el valor indicado (no se suma), y el de otras personas no cambia.
+- [ ] "Cerrar sesión" → vuelve al inicio, y al abrir `/boards` pide entrar de nuevo.
 
 ---
 
@@ -300,8 +302,8 @@ Después de cada deploy a UAT o Producción, antes de darlo por bueno:
 | Todo responde error 500 después de días sin uso | Supabase pausó el proyecto por inactividad: reactívalo desde su panel (§8) |
 | Después de aceptar en Trello ("Allow"), la página muestra **"Not Found"** | Falta la regla de Redirects/Rewrites (`/*` → `/index.html`, Rewrite) en el Static Site del frontend (§4) |
 | Login funciona en dev pero no en UAT/Producción | Falta agregar el dominio a Allowed Origins en Trello (§5) — recordá que esto se configura una vez por dominio, no por usuario |
-| Error de CORS en la consola del navegador | `FRONTEND_URL` del backend no coincide exactamente con la URL real del frontend (con o sin `www`, con o sin `/` final), o todavía tiene el placeholder `localhost` (§3) |
-| El frontend sigue llamando a `localhost:3001` tras el deploy | `VITE_API_URL` se agregó/cambió después del build — hace falta un build nuevo, no solo reiniciar (§4) |
+| Después de autorizar en Trello, la app dice que el navegador no guardó la sesión, o vuelve al inicio | Falta la regla `/api/*` o está después de `/*` (§4), o el navegador tiene bloqueadas las cookies |
+| Al conectar aparece `Unexpected token '<'` | Lo mismo: `/api/*` no llega al backend y Render responde con la página (§4) |
 | La primera carga (o el primer clic en "Conectar con Trello") tarda 50 segundos o más | Comportamiento normal del free tier de Render tras 15 min sin tráfico (§8) — esperá antes de asumir que algo falló |
 | `git status` muestra archivos sin subir después de haber hecho `commit`/`push` | Casi seguro que esos comandos se corrieron desde `backend/` o `frontend/` en vez de la raíz del repo — `git add`/`commit`/`push` siempre desde la raíz (§1.1); verificá con `pwd` |
 | El cronómetro visual muestra brevemente un número negativo antes de acomodarse | Cosmético — puede pasar por una fracción de segundo entre que se registra el inicio y el primer tic del reloj visual; ya está resuelto acotando el cálculo a un mínimo de 0 (`TimerModal.tsx`). El dato real (el que se guarda y audita) siempre lo calcula el servidor, nunca este reloj visual |

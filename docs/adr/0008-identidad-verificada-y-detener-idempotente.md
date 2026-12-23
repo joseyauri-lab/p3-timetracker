@@ -1,6 +1,6 @@
 # ADR-0008: Identidad verificada con Trello y "detener" idempotente
 
-- **Estado:** Propuesta
+- **Estado:** Aceptada. El [ADR-0010](0010-sesiones-en-el-servidor-y-uso-en-equipo.md) reemplaza la verificación en cada request por una sesión, y permite un cronómetro por persona.
 - **Fecha:** 2026-12-23
 
 ## Contexto

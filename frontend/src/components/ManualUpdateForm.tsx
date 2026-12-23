@@ -1,21 +1,21 @@
 import { useState } from "react";
 
 interface ManualUpdateFormProps {
-  currentAccumulatedMinutes: number;
-  onSubmit: (nuevoTotalMinutos: number, justificacion: string) => void;
+  currentMinutes: number; // de esta persona
+  onSubmit: (myMinutes: number, justificacion: string) => void;
   onCancel: () => void;
 }
 
-// La actualización manual REEMPLAZA el acumulado total (no lo suma) — por
-// eso el formulario arranca precargado con el valor actual, para que el
+// La actualización manual REEMPLAZA el tiempo propio en la tarjeta (no lo suma), y
+// nunca toca el de otras personas. El formulario arranca precargado con el valor actual, para que el
 // usuario lo corrija en vez de tener que recalcularlo de memoria.
 export function ManualUpdateForm({
-  currentAccumulatedMinutes,
+  currentMinutes,
   onSubmit,
   onCancel,
 }: ManualUpdateFormProps) {
-  const [horas, setHoras] = useState(String(Math.floor(currentAccumulatedMinutes / 60)));
-  const [minutos, setMinutos] = useState(String(currentAccumulatedMinutes % 60));
+  const [horas, setHoras] = useState(String(Math.floor(currentMinutes / 60)));
+  const [minutos, setMinutos] = useState(String(currentMinutes % 60));
   const [justificacion, setJustificacion] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -45,15 +45,15 @@ export function ManualUpdateForm({
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-4 sm:p-6">
       <p className="text-sm text-ink-soft">
-        Tiempo acumulado actual:{" "}
+        Tu tiempo actual:{" "}
         <strong className="font-mono text-ink">
-          {String(Math.floor(currentAccumulatedMinutes / 60)).padStart(2, "0")}h{" "}
-          {String(currentAccumulatedMinutes % 60).padStart(2, "0")}m
+          {String(Math.floor(currentMinutes / 60)).padStart(2, "0")}h{" "}
+          {String(currentMinutes % 60).padStart(2, "0")}m
         </strong>
       </p>
 
       <div>
-        <label className="mb-1 block text-sm font-medium text-ink">Nuevo tiempo acumulado total</label>
+        <label className="mb-1 block text-sm font-medium text-ink">Tu tiempo corregido</label>
         <div className="flex flex-wrap items-center gap-2">
           <input
             type="number"
@@ -74,7 +74,7 @@ export function ManualUpdateForm({
           <span className="text-sm text-ink-soft">m</span>
         </div>
         <p className="mt-1 text-xs text-ink-soft">
-          Este valor reemplaza el acumulado total de la tarjeta — no se suma al que ya existe.
+          Este valor reemplaza tu tiempo en la tarjeta. No cambia las horas de otras personas.
         </p>
       </div>
 

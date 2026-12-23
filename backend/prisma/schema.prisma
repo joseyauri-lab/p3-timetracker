@@ -37,6 +37,7 @@ model User {
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   connections Connection[]
+  sessions    Session[]
   timeEntries TimeEntry[]
 
   @@map("users")
@@ -57,6 +58,21 @@ model Connection {
   @@unique([provider, externalAccountId])
   @@index([userId])
   @@map("connections")
+}
+
+// Sesión abierta en un navegador (ver ADR-0010). Del identificador solo se guarda
+// su hash: quien lea esta tabla no puede hacerse pasar por nadie.
+model Session {
+  idHash    String   @id @map("id_hash")
+  userId    Int      @map("user_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
 }
 
 model Board {

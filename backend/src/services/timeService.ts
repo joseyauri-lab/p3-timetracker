@@ -1,4 +1,5 @@
-import type { TimeEntryType } from "../generated/prisma/client.js";
+import { HttpError } from "../httpError.js";
+import type { TimeRecord } from "./providers/types.js";
 
 // Tope de horas que un cronómetro puede quedar "abierto" (started_at sin
 // stopped_at) antes de considerarse abandonado. No hay ningún proceso
@@ -19,9 +20,9 @@ export function calculateDurationMinutes(startedAt: Date, stoppedAt: Date): numb
   return Math.max(0, Math.round(ms / 60000));
 }
 
-export function assertJustificacionValida(justificacion: string | undefined): asserts justificacion is string {
-  if (!justificacion || justificacion.trim().length === 0) {
-    throw new Error("La justificación es obligatoria para una actualización manual de tiempo.");
+export function assertJustificacionValida(justificacion: unknown): asserts justificacion is string {
+  if (typeof justificacion !== "string" || justificacion.trim().length === 0) {
+    throw new HttpError(400, "La justificación es obligatoria para una actualización manual de tiempo.");
   }
 }
 
@@ -42,33 +43,28 @@ export function formatSignedHoursMinutes(deltaMinutes: number): string {
   return `${sign}${formatHoursMinutes(Math.abs(deltaMinutes))}`;
 }
 
-export function buildAuditCommentText(params: {
-  tipo: TimeEntryType;
-  durationMinutes: number;
-  accumulatedMinutes: number;
-  justificacion?: string;
-}): string {
-  const { tipo, durationMinutes, accumulatedMinutes, justificacion } = params;
-  const delta = formatSignedHoursMinutes(durationMinutes);
-  const acumulado = formatHoursMinutes(accumulatedMinutes);
-
-  if (tipo === "contabilizado") {
-    return `⏱️ Contabilizado: ${delta} — Acumulado: ${acumulado}`;
+// Texto del comentario que queda en la tarjeta de Trello.
+//
+// En el cierre automático (nadie le dio "Detener" en más de TIMER_AUTO_CLOSE_HOURS
+// horas) a propósito NO se acredita tiempo: si se sumara la duración real, cualquiera
+// podría "olvidar" el cronómetro para sumar horas que no trabajó. El comentario deja
+// rastro para que el supervisor pueda preguntar qué pasó; si el olvido fue real, la
+// persona corrige sus horas con "Actualizar", que exige justificación.
+export function buildAuditCommentText(record: TimeRecord): string {
+  const acumulado = formatHoursMinutes(record.totalMinutes);
+  switch (record.kind) {
+    case "timer":
+      return `⏱️ Contabilizado: ${formatSignedHoursMinutes(record.durationMinutes)} — Acumulado: ${acumulado}`;
+    case "manual":
+      return (
+        `✏️ Actualización manual: ${formatSignedHoursMinutes(record.durationMinutes)} — ` +
+        `Acumulado: ${acumulado} — Justificación: ${record.justificacion}`
+      );
+    case "expired":
+      return (
+        `⚠️ Cronómetro cerrado automáticamente — llevaba más de ${TIMER_AUTO_CLOSE_HOURS}h corriendo sin detenerse. ` +
+        `No se acreditó tiempo por este cierre (Acumulado sigue en: ${acumulado}). ` +
+        `Si el tiempo sí se trabajó, corregir con "Actualizar" indicando el motivo.`
+      );
   }
-  return `✏️ Actualización manual: ${delta} — Acumulado: ${acumulado} — Justificación: ${justificacion}`;
-}
-
-// Comentario que se postea cuando la app cierra un cronómetro por su cuenta
-// (nadie le dio "Detener" en más de TIMER_AUTO_CLOSE_HOURS horas). A propósito
-// NO se le acredita tiempo a la tarjeta — si se sumara la duración real, cualquiera
-// podría "olvidar" el cronómetro para sumar horas que no trabajó. El comentario
-// deja rastro para que el supervisor pueda preguntar qué pasó; si el olvido fue
-// real, el usuario corrige el total a mano con "Actualizar" (que sí exige justificación).
-export function buildTimeoutAuditCommentText(accumulatedMinutes: number): string {
-  const acumulado = formatHoursMinutes(accumulatedMinutes);
-  return (
-    `⚠️ Cronómetro cerrado automáticamente — llevaba más de ${TIMER_AUTO_CLOSE_HOURS}h corriendo sin detenerse. ` +
-    `No se acreditó tiempo por este cierre (Acumulado sigue en: ${acumulado}). ` +
-    `Si el tiempo sí se trabajó, corregir con "Actualizar" indicando el motivo.`
-  );
 }

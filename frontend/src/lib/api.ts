@@ -1,28 +1,15 @@
-import { clearSession } from "./session";
-
-const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:3001";
-
-// Envoltorio mínimo sobre fetch — TODO (siguiente iteración): reemplazar el
-// header x-trello-token por una sesión real una vez que exista login persistente.
-export async function apiFetch<T>(
-  path: string,
-  options: RequestInit & { trelloToken?: string } = {},
-): Promise<T> {
-  const { trelloToken, headers, ...rest } = options;
-
-  const res = await fetch(`${API_URL}${path}`, {
-    ...rest,
-    headers: {
-      "Content-Type": "application/json",
-      ...(trelloToken ? { "x-trello-token": trelloToken } : {}),
-      ...headers,
-    },
+// Envoltorio mínimo sobre fetch. La API está en el mismo dominio que la página (ver
+// vite.config.ts y docs/despliegue.md §4), así que el navegador manda solo la cookie de
+// sesión.
+export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const res = await fetch(path, {
+    ...options,
+    headers: { "Content-Type": "application/json", ...options.headers },
   });
 
-  // El backend no reconoce el token (venció o se revocó): no hay nada que
-  // reintentar, se vuelve al inicio para conectar con Trello de nuevo.
-  if (res.status === 401 && trelloToken) {
-    clearSession();
+  // La sesión terminó: no hay nada que reintentar, se vuelve al inicio para entrar de
+  // nuevo. Las rutas de /api/auth muestran su propio error.
+  if (res.status === 401 && !path.startsWith("/api/auth/")) {
     window.location.assign("/");
   }
 
