@@ -37,8 +37,8 @@ const options = () => ({
   env: { ...process.env, DATABASE_URL: tursoUrl, TURSO_AUTH_TOKEN: "" },
   encoding: "utf8" as const,
 });
-const args = (origen: string) => ["--import", "tsx", "scripts/copiar-historico.ts", origen];
-const copy = (origen: string) => execFileSync(process.execPath, args(origen), options());
+const args = (...origen: string[]) => ["--import", "tsx", "scripts/copiar-historico.ts", ...origen];
+const copy = (...origen: string[]) => execFileSync(process.execPath, args(...origen), options());
 
 before(async () => {
   const db = await createTestDatabase();
@@ -57,11 +57,11 @@ after(async () => {
 });
 
 test("copia las horas con sus fechas y las muestra con nombres", async () => {
-  assert.match(copy("uat"), /Copia verificada/);
+  assert.match(copy(), /Copia verificada/);
   const { rows } = await postgres.query("SELECT * FROM historico.horas ORDER BY registrado");
   assert.deepEqual(rows, [
     {
-      origen: "uat",
+      origen: "produccion",
       usuario: "ana",
       tablero: "Tablero",
       tarjeta: "Tarjeta",
@@ -73,7 +73,7 @@ test("copia las horas con sus fechas y las muestra con nombres", async () => {
       registrado: new Date("2026-09-01T10:00:00Z"),
     },
     {
-      origen: "uat",
+      origen: "produccion",
       usuario: "ana",
       tablero: "Tablero",
       tarjeta: "Tarjeta",
@@ -88,21 +88,21 @@ test("copia las horas con sus fechas y las muestra con nombres", async () => {
 });
 
 test("repetir la copia no duplica, y otro origen queda aparte", async () => {
-  copy("uat");
-  copy("produccion");
+  copy();
+  copy("pruebas");
   const { rows } = await postgres.query(
     "SELECT origen, count(*)::int AS filas, sum(minutos)::int AS minutos FROM historico.horas GROUP BY origen ORDER BY origen",
   );
   assert.deepEqual(rows, [
     { origen: "produccion", filas: 2, minutos: 40 },
-    { origen: "uat", filas: 2, minutos: 40 },
+    { origen: "pruebas", filas: 2, minutos: 40 },
   ]);
 });
 
 test("si algo falla, la copia anterior queda intacta", async () => {
   await turso.execute("INSERT INTO time_entries (card_id, user_id, tipo, duration_minutes) VALUES ('no-existe', 1, 'x', 5)");
-  assert.equal(spawnSync(process.execPath, args("uat"), options()).status, 1);
-  const { rows } = await postgres.query("SELECT count(*)::int AS n FROM historico.registros WHERE origen = 'uat'");
+  assert.equal(spawnSync(process.execPath, args(), options()).status, 1);
+  const { rows } = await postgres.query("SELECT count(*)::int AS n FROM historico.registros WHERE origen = 'produccion'");
   assert.equal(rows[0].n, 2);
 });
 

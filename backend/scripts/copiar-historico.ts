@@ -1,5 +1,6 @@
 // Copia las horas registradas en Turso al esquema `historico` de Postgres.
-// Uso: npm run historico:copiar -- <origen>      (ej.: uat, produccion)
+// Uso: npm run historico:copiar
+// Para copiar otro ambiente a la misma base: npm run historico:copiar -- <origen>
 //
 // Lee Turso de DATABASE_URL y TURSO_AUTH_TOKEN, las variables que ya tenía el
 // backend, y escribe en POSTGRES_URL. Solo lee de Turso; los tokens de Trello no
@@ -72,9 +73,9 @@ const TABLES: { from: string; to: string; columns: Record<string, Convert> }[] =
 const ROWS_PER_INSERT = 500;
 
 async function main() {
-  const origen = process.argv[2];
-  if (!origen || !/^[a-z0-9_-]+$/.test(origen)) {
-    throw new Error("Falta el origen. Ejemplo: npm run historico:copiar -- uat");
+  const origen = process.argv[2] ?? "produccion";
+  if (!/^[a-z0-9_-]+$/.test(origen)) {
+    throw new Error("El origen solo admite minúsculas, números y guiones. Ejemplo: npm run historico:copiar -- pruebas");
   }
   const tursoUrl = process.env.DATABASE_URL ?? "";
   if (!/^(libsql|https|file):/.test(tursoUrl)) {

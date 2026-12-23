@@ -13,6 +13,11 @@ que salió a la luz al hacer el primer despliegue real a UAT — el objetivo es 
 repetir el proceso para Producción (o para cualquier proyecto futuro con esta
 misma arquitectura) no tropiece dos veces con lo mismo.
 
+> **Hoy solo existe Producción** (diciembre de 2026): lo que se despliega lo usan
+> personas de verdad. UAT queda descrito como una opción por si más adelante se
+> quiere un ambiente de prueba aparte; donde la guía pide repetir un paso para UAT
+> y Producción, basta con hacerlo una vez.
+
 ## 0. La idea central: un artefacto, muchos ambientes
 
 El mismo código (el mismo commit) se despliega tal cual a UAT y a Producción. Lo
@@ -88,14 +93,18 @@ anterior.
 
 ### 2.2 Pasar un ambiente de Turso a Supabase
 
-1. Detén los cronómetros abiertos: los que queden corriendo en Turso no pasan a Supabase.
+1. Elige un momento en que nadie esté usando la app y detén los cronómetros abiertos: los que queden corriendo en Turso no pasan a Supabase.
 2. En el backend de Render, **agrega** `POSTGRES_URL` y guarda. No toques `DATABASE_URL` ni `TURSO_AUTH_TOKEN`: la versión vieja los sigue usando, e ignora la variable nueva.
-3. Despliega la versión nueva (en UAT ocurre solo al fusionar a `main`).
-4. Haz el checklist de §7. Los totales empiezan en cero.
+3. Despliega la versión nueva. Si el servicio tiene Auto-Deploy, ocurre solo al fusionar a `main`; si no, usa **Manual Deploy → Deploy latest commit**.
+4. Haz el checklist de §7 en una tarjeta de prueba, porque los comentarios llegan al Trello real. Los totales empiezan en cero.
 5. Copia las horas anteriores ([`historico.md`](historico.md)) y revísalas en Supabase.
 6. Borra `DATABASE_URL` y `TURSO_AUTH_TOKEN` de Render.
 
-Si algo sale mal antes del paso 6, en Render se puede volver a la versión anterior con **Rollback**: sigue usando Turso, que no se modificó.
+**Si la versión nueva no funciona,** en el backend de Render, página **Deploys**, pulsa **Rollback** en el despliegue anterior a la fusión. Vuelve la versión con Turso, con sus variables, y las horas de antes siguen ahí. Ten en cuenta que:
+
+- Las horas registradas en Supabase mientras tanto no pasan a Turso.
+- Render apaga el Auto-Deploy al hacer Rollback. Se vuelve a prender en **Settings**.
+- En el plan gratis, Render conserva el despliegue anterior 7 días. Después hay que revertir la fusión en GitHub, y para eso `DATABASE_URL` y `TURSO_AUTH_TOKEN` tienen que seguir en Render.
 
 ---
 
