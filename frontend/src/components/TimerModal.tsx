@@ -5,6 +5,8 @@ interface TimerModalProps {
   cardName: string;
   startedAt: Date;
   onStop: () => void;
+  stopping: boolean;
+  error: string | null;
   boardId?: string;
 }
 
@@ -24,7 +26,7 @@ function computeElapsedSeconds(startedAt: Date): number {
 // (ver ajuste del 2026-09-12), se deja un enlace de salida hacia la lista de
 // tarjetas — el cronómetro sigue corriendo del lado del servidor aunque se
 // salga de esta pantalla, así que no hace falta detenerlo para atender otra.
-export function TimerModal({ cardName, startedAt, onStop, boardId }: TimerModalProps) {
+export function TimerModal({ cardName, startedAt, onStop, stopping, error, boardId }: TimerModalProps) {
   const [elapsedSeconds, setElapsedSeconds] = useState(() => computeElapsedSeconds(startedAt));
 
   useEffect(() => {
@@ -55,10 +57,12 @@ export function TimerModal({ cardName, startedAt, onStop, boardId }: TimerModalP
       </p>
       <button
         onClick={onStop}
-        className="rounded-full bg-warm px-8 py-3 text-lg font-medium transition-colors hover:bg-warm-dark"
+        disabled={stopping}
+        className="rounded-full bg-warm px-8 py-3 text-lg font-medium transition-colors hover:bg-warm-dark disabled:opacity-60"
       >
-        Detener
+        {stopping ? "Deteniendo..." : "Detener"}
       </button>
+      {error && <p className="max-w-md text-sm text-red-300">{error}</p>}
       <p className="text-xs text-white/40">
         El tiempo se calcula en el servidor — puedes cerrar esta pestaña y volver más tarde a esta
         misma tarjeta sin perderlo (máximo 12h; pasado ese tiempo se cierra solo, sin acreditar

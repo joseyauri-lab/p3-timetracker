@@ -1,18 +1,18 @@
-import { Router } from "express";
+import { Router, type Response } from "express";
 import { getOpenCards, getCard, getOpenLists } from "../services/trelloClient.js";
-import { HttpError } from "../middleware/errorHandler.js";
+import { requireUser, type AuthLocals } from "../middleware/requireUser.js";
 import { prisma } from "../db/prisma.js";
 import { checkActiveTimer } from "../services/timerLifecycle.js";
 
 export const cardsRouter = Router();
+cardsRouter.use(requireUser);
 
 // GET /api/boards/:boardId/cards — tarjetas abiertas (no cerradas/archivadas) del tablero,
 // con el acumulado de tiempo local (accumulatedMinutes) fusionado en cada una, y las
 // columnas (listas) del tablero para que el frontend pueda agruparlas por columna.
-cardsRouter.get("/:boardId/cards", async (req, res, next) => {
+cardsRouter.get("/:boardId/cards", async (req, res: Response<unknown, AuthLocals>, next) => {
   try {
-    const token = req.header("x-trello-token");
-    if (!token) throw new HttpError(401, "Falta el header x-trello-token");
+    const { user, trelloToken: token } = res.locals;
 
     const { boardId } = req.params;
     const [cards, lists] = await Promise.all([
@@ -54,7 +54,7 @@ cardsRouter.get("/:boardId/cards", async (req, res, next) => {
     // lleva más de TIMER_AUTO_CLOSE_HOURS corriendo, lo cierra solo (ver
     // timerLifecycle.ts). El resultado sirve para la marca visual "En curso".
     const activeTimerEntries = await Promise.all(
-      cards.map(async (card) => [card.id, await checkActiveTimer(card.id, token)] as const),
+      cards.map(async (card) => [card.id, await checkActiveTimer(card.id, user.id, token)] as const),
     );
     const activeTimerById = new Map(activeTimerEntries);
 
@@ -74,10 +74,9 @@ cardsRouter.get("/:boardId/cards", async (req, res, next) => {
 
 // GET /api/boards/:boardId/cards/:cardId — detalle de una tarjeta puntual,
 // usado por la pantalla de detalle (Contabilizar/Actualizar).
-cardsRouter.get("/:boardId/cards/:cardId", async (req, res, next) => {
+cardsRouter.get("/:boardId/cards/:cardId", async (req, res: Response<unknown, AuthLocals>, next) => {
   try {
-    const token = req.header("x-trello-token");
-    if (!token) throw new HttpError(401, "Falta el header x-trello-token");
+    const { user, trelloToken: token } = res.locals;
 
     const { boardId, cardId } = req.params;
     const card = await getCard(cardId, token);
@@ -94,7 +93,7 @@ cardsRouter.get("/:boardId/cards/:cardId", async (req, res, next) => {
       },
     });
 
-    const activeTimer = await checkActiveTimer(card.id, token);
+    const activeTimer = await checkActiveTimer(card.id, user.id, token);
 
     res.json({ ...card, accumulatedMinutes: cached.accumulatedMinutes, activeTimer });
   } catch (err) {

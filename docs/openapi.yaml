@@ -17,6 +17,10 @@ info:
       hay un mecanismo de sesión propio (ver el TODO en `boards.routes.ts`), así
       que no hay un esquema de autenticación Bearer/cookie que documentar aquí
       más allá de ese header.
+    - El backend valida ese token contra Trello y de ahí obtiene quién es el
+      usuario; un `userId` enviado por el cliente se ignora. Ver
+      [ADR-0008](adr/0008-identidad-verificada-y-detener-idempotente.md). Si
+      Trello niega el acceso se responde `403`, y si no está disponible, `503`.
     - No se escribe ningún Custom Field de Trello — se evaluó y se descartó,
       ver [ADR-0005](adr/0005-descartar-custom-field-de-trello.md). El único
       efecto que esta app produce en Trello es un comentario de auditoría por
@@ -117,7 +121,10 @@ components:
         startedAt:
           type: string
           format: date-time
-      required: [entryId, startedAt]
+        isMine:
+          type: boolean
+          description: false si lo inició otra persona (no se puede detener)
+      required: [entryId, startedAt, isMine]
 
     CardWithTime:
       type: object
@@ -263,7 +270,7 @@ paths:
                 items:
                   $ref: "#/components/schemas/TrelloBoard"
         "401":
-          description: Falta el header x-trello-token
+          description: Falta el header x-trello-token, o Trello no reconoce el token
           content:
             application/json:
               schema:
@@ -299,7 +306,7 @@ paths:
                       $ref: "#/components/schemas/CardWithTime"
                 required: [lists, cards]
         "401":
-          description: Falta el header x-trello-token
+          description: Falta el header x-trello-token, o Trello no reconoce el token
           content:
             application/json:
               schema:
@@ -330,7 +337,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/CardWithTime"
         "401":
-          description: Falta el header x-trello-token
+          description: Falta el header x-trello-token, o Trello no reconoce el token
           content:
             application/json:
               schema:
@@ -355,9 +362,7 @@ paths:
               properties:
                 cardId:
                   type: string
-                userId:
-                  type: integer
-              required: [cardId, userId]
+              required: [cardId]
       responses:
         "200":
           description: Ya había un cronómetro corriendo para esta tarjeta — se devuelve ese
@@ -382,13 +387,25 @@ paths:
               schema:
                 $ref: "#/components/schemas/TimeEntry"
         "400":
-          description: Faltan cardId o userId
+          description: Falta cardId o no es válido
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "401":
-          description: Falta el header x-trello-token
+          description: Falta el header x-trello-token, o Trello no reconoce el token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: No eres miembro del tablero de la tarjeta
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Otra persona ya tiene un cronómetro corriendo en esta tarjeta
           content:
             application/json:
               schema:
@@ -402,7 +419,8 @@ paths:
         La duración se calcula siempre como (ahora - startedAt) en el servidor, nunca
         contando ticks del cliente. Postea el comentario de auditoría en Trello
         (best-effort: si Trello falla, la request igual responde 200 — el registro ya
-        quedó guardado localmente con `syncedToTrello: false`).
+        quedó guardado localmente con `syncedToTrello: false`). Es idempotente: si ya
+        estaba detenido, responde 200 con el mismo registro, sin volver a sumar.
       security:
         - trelloUserToken: []
       requestBody:
@@ -434,7 +452,19 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "401":
-          description: Falta el header x-trello-token
+          description: Falta el header x-trello-token, o Trello no reconoce el token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: El cronómetro lo inició otra persona
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No existe ese registro de tiempo
           content:
             application/json:
               schema:
@@ -459,14 +489,12 @@ paths:
               properties:
                 cardId:
                   type: string
-                userId:
-                  type: integer
                 totalMinutes:
                   type: integer
                   minimum: 0
                 justificacion:
                   type: string
-              required: [cardId, userId, totalMinutes, justificacion]
+              required: [cardId, totalMinutes, justificacion]
       responses:
         "201":
           description: Creado
@@ -486,7 +514,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "401":
-          description: Falta el header x-trello-token
+          description: Falta el header x-trello-token, o Trello no reconoce el token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: No eres miembro del tablero de la tarjeta
           content:
             application/json:
               schema:

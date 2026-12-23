@@ -1,8 +1,27 @@
-import axios from "axios";
+import axios, { AxiosError } from "axios";
 import { env } from "../config/env.js";
 
 const trelloApi = axios.create({
   baseURL: "https://api.trello.com/1",
+  timeout: 10_000, // sin esto, un Trello colgado dejaría la request esperando para siempre
+});
+
+// Error de Trello sin los datos de la request. El AxiosError original incluye los
+// query params (o sea, el token del usuario) y terminaría impreso en los logs.
+export class TrelloError extends Error {
+  constructor(public status: number | undefined) {
+    super(`Trello respondió con error (${status ?? "sin respuesta"})`);
+  }
+
+  // Trello contestó que no (token inválido, sin permiso, no existe), a
+  // diferencia de estar caído, con rate limit o inalcanzable.
+  get isRejection(): boolean {
+    return this.status !== undefined && [400, 401, 403, 404].includes(this.status);
+  }
+}
+
+trelloApi.interceptors.response.use(undefined, (err: unknown) => {
+  throw err instanceof AxiosError ? new TrelloError(err.response?.status) : err;
 });
 
 // Trello no usa Bearer tokens: la key/token del usuario van como query params
@@ -34,6 +53,7 @@ export interface TrelloCard {
   id: string;
   name: string;
   idList: string;
+  idBoard: string;
   closed: boolean;
 }
 
@@ -67,14 +87,14 @@ export async function getOrganizations(userToken: string): Promise<TrelloOrganiz
 
 export async function getOpenCards(boardId: string, userToken: string): Promise<TrelloCard[]> {
   const { data } = await trelloApi.get<TrelloCard[]>(`/boards/${boardId}/cards`, {
-    params: { ...authParams(userToken), filter: "open", fields: "id,name,idList,closed" },
+    params: { ...authParams(userToken), filter: "open", fields: "id,name,idList,idBoard,closed" },
   });
   return data;
 }
 
 export async function getCard(cardId: string, userToken: string): Promise<TrelloCard> {
   const { data } = await trelloApi.get<TrelloCard>(`/cards/${cardId}`, {
-    params: { ...authParams(userToken), fields: "id,name,idList,closed" },
+    params: { ...authParams(userToken), fields: "id,name,idList,idBoard,closed" },
   });
   return data;
 }

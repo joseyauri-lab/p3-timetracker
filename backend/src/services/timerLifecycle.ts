@@ -5,6 +5,7 @@ import { isTimerExpired, buildTimeoutAuditCommentText } from "./timeService.js";
 export interface ActiveTimerInfo {
   entryId: number;
   startedAt: Date;
+  isMine: boolean; // false si lo inició otra persona: se muestra, pero no se puede detener
 }
 
 // No existe ningún job/cron corriendo en segundo plano en este proyecto (eso
@@ -21,6 +22,7 @@ export interface ActiveTimerInfo {
 // no hay ninguno abierto o si el que había se acaba de cerrar por vencido.
 export async function checkActiveTimer(
   cardId: string,
+  userId: number,
   trelloToken: string,
 ): Promise<ActiveTimerInfo | null> {
   const openEntry = await prisma.timeEntry.findFirst({
@@ -31,15 +33,18 @@ export async function checkActiveTimer(
   if (!openEntry || !openEntry.startedAt) return null;
 
   if (!isTimerExpired(openEntry.startedAt)) {
-    return { entryId: openEntry.id, startedAt: openEntry.startedAt };
+    return { entryId: openEntry.id, startedAt: openEntry.startedAt, isMine: openEntry.userId === userId };
   }
 
   // Venció: se cierra con duración 0 — el acumulado de la tarjeta NO se toca,
   // solo queda la marca de auditoría en Trello.
-  await prisma.timeEntry.update({
-    where: { id: openEntry.id },
+  // El filtro `stoppedAt: null` hace que solo una request lo cierre (y comente en
+  // Trello) si varias lo encuentran vencido a la vez.
+  const closed = await prisma.timeEntry.updateMany({
+    where: { id: openEntry.id, stoppedAt: null },
     data: { stoppedAt: new Date(), durationMinutes: 0 },
   });
+  if (closed.count === 0) return null;
 
   try {
     const card = await prisma.cardCache.findUniqueOrThrow({ where: { id: cardId } });
@@ -60,7 +65,10 @@ export async function checkActiveTimer(
 // contra la caché local (no hace falta volver a pedirle las tarjetas a
 // Trello tablero por tablero) y de paso aplica el mismo cierre por abandono
 // de 12h, para no marcar como "en curso" algo que ya venció.
-export async function getBoardIdsWithActiveTimers(trelloToken: string): Promise<Set<string>> {
+export async function getBoardIdsWithActiveTimers(
+  userId: number,
+  trelloToken: string,
+): Promise<Set<string>> {
   const openEntries = await prisma.timeEntry.findMany({
     where: { tipo: "contabilizado", startedAt: { not: null }, stoppedAt: null },
     select: { cardId: true },
@@ -69,7 +77,7 @@ export async function getBoardIdsWithActiveTimers(trelloToken: string): Promise<
 
   const boardIds = new Set<string>();
   for (const { cardId } of openEntries) {
-    const active = await checkActiveTimer(cardId, trelloToken);
+    const active = await checkActiveTimer(cardId, userId, trelloToken);
     if (!active) continue; // venció y se acaba de cerrar solo
 
     const card = await prisma.cardCache.findUnique({ where: { id: cardId }, select: { boardId: true } });
