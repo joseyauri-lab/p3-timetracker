@@ -52,7 +52,7 @@ La base de datos tiene tres tablas relacionadas: `boards_cache` → `cards_cache
 | `GET /api/boards/:boardId/cards` | Trae las tarjetas del tablero, las guarda en caché, y les agrega el minuto acumulado de la base local |
 | `GET /api/boards/:boardId/cards/:cardId` | Detalle de una tarjeta puntual — la pantalla de Contabilizar/Actualizar |
 | `POST /api/timer/start` | Crea una entrada de tiempo con hora de inicio |
-| `POST /api/timer/stop` | Calcula la duración, suma el acumulado local, y postea el comentario de auditoría en Trello |
+| `POST /api/timer/stop` | Solo para quien lo inició, y una sola vez aunque la orden llegue repetida ([ADR-0008](adr/0008-identidad-verificada-y-detener-idempotente.md)). Calcula la duración, suma el acumulado local, y postea el comentario de auditoría en Trello |
 | `POST /api/time/manual` | Ajuste manual con justificación obligatoria; suma el acumulado y postea el comentario en Trello |
 
 ## 6. Llamadas reales a la API de Trello

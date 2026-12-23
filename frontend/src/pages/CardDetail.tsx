@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { TimerModal } from "../components/TimerModal";
 import { ManualUpdateForm } from "../components/ManualUpdateForm";
 import { apiFetch } from "../lib/api";
-import { getTrelloToken, getUserId } from "../lib/session";
+import { getTrelloToken } from "../lib/session";
 import { formatMinutes } from "../lib/format";
 
 type Mode = "idle" | "tracking" | "manual";
@@ -11,6 +11,7 @@ type Mode = "idle" | "tracking" | "manual";
 interface ActiveTimerInfo {
   entryId: number;
   startedAt: string;
+  isMine: boolean;
 }
 
 interface TrelloCardWithTime {
@@ -37,12 +38,12 @@ export function CardDetail() {
   const [startedAt, setStartedAt] = useState<Date | null>(null);
   const [activeEntryId, setActiveEntryId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
+  const [expiredNotice, setExpiredNotice] = useState(false);
 
   const trelloToken = getTrelloToken();
-  const userId = getUserId();
 
   useEffect(() => {
-    if (!trelloToken || !userId) {
+    if (!trelloToken) {
       navigate("/", { replace: true });
       return;
     }
@@ -53,7 +54,7 @@ export function CardDetail() {
         // Resume real: si el backend nos dice que ya hay un cronómetro
         // vigente para esta tarjeta (no venció el tope de horas), volvemos
         // directo a la pantalla de conteo en vez de mostrar los botones.
-        if (data.activeTimer) {
+        if (data.activeTimer?.isMine) {
           setActiveEntryId(data.activeTimer.entryId);
           setStartedAt(new Date(data.activeTimer.startedAt));
           setMode("tracking");
@@ -68,53 +69,64 @@ export function CardDetail() {
   }, [boardId, cardId]);
 
   async function handleStart() {
-    if (!trelloToken || !userId || !cardId) return;
+    if (!trelloToken || !cardId) return;
+    setExpiredNotice(false);
+    setSaving(true); // evita que un doble clic inicie dos cronómetros
+    setError(null);
     try {
       const entry = await apiFetch<TimeEntry>("/api/timer/start", {
         method: "POST",
         trelloToken,
-        body: JSON.stringify({ cardId, userId }),
+        body: JSON.stringify({ cardId }),
       });
       setActiveEntryId(entry.id);
       setStartedAt(new Date(entry.startedAt));
       setMode("tracking");
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo iniciar el cronómetro");
+    } finally {
+      setSaving(false);
     }
   }
 
   async function handleStop() {
     if (!trelloToken || !activeEntryId) return;
     setSaving(true);
+    setError(null);
     try {
-      const updated = await apiFetch<{ accumulatedMinutes: number }>("/api/timer/stop", {
+      const updated = await apiFetch<{ accumulatedMinutes: number; expired?: boolean }>("/api/timer/stop", {
         method: "POST",
         trelloToken,
         body: JSON.stringify({ entryId: activeEntryId }),
       });
       setCard((prev) => (prev ? { ...prev, accumulatedMinutes: updated.accumulatedMinutes } : prev));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo detener el cronómetro");
-    } finally {
-      setSaving(false);
+      setExpiredNotice(updated.expired === true);
       setMode("idle");
       setStartedAt(null);
       setActiveEntryId(null);
+    } catch (err) {
+      // Se sigue en la pantalla de conteo: el cronómetro continúa abierto en el
+      // servidor y se puede volver a intentar.
+      setError(err instanceof Error ? err.message : "No se pudo detener el cronómetro");
+    } finally {
+      setSaving(false);
     }
   }
 
   // La actualización manual reemplaza el acumulado total (no lo suma) — ver
   // docs/como-funciona-registro-de-tiempo.md.
   async function handleManualSubmit(nuevoTotalMinutos: number, justificacion: string) {
-    if (!trelloToken || !userId || !cardId) return;
+    if (!trelloToken || !cardId) return;
     setSaving(true);
+    setError(null);
     try {
       const updated = await apiFetch<{ accumulatedMinutes: number }>("/api/time/manual", {
         method: "POST",
         trelloToken,
-        body: JSON.stringify({ cardId, userId, totalMinutes: nuevoTotalMinutos, justificacion }),
+        body: JSON.stringify({ cardId, totalMinutes: nuevoTotalMinutos, justificacion }),
       });
       setCard((prev) => (prev ? { ...prev, accumulatedMinutes: updated.accumulatedMinutes } : prev));
+      setExpiredNotice(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo guardar la actualización manual");
     } finally {
@@ -124,7 +136,16 @@ export function CardDetail() {
   }
 
   if (mode === "tracking" && startedAt && card) {
-    return <TimerModal cardName={card.name} startedAt={startedAt} onStop={handleStop} boardId={boardId} />;
+    return (
+      <TimerModal
+        cardName={card.name}
+        startedAt={startedAt}
+        onStop={handleStop}
+        stopping={saving}
+        error={error}
+        boardId={boardId}
+      />
+    );
   }
 
   if (loading) {
@@ -154,11 +175,24 @@ export function CardDetail() {
 
       {error && <p className="mb-4 text-red-600">{error}</p>}
 
+      {expiredNotice && (
+        <p className="mb-4 rounded-lg bg-warm-tint p-3 text-sm text-warm-dark">
+          El cronómetro llevaba más de 12 horas abierto y se cerró sin sumar tiempo. Si trabajaste ese
+          tiempo, regístralo con "Actualizar" indicando el motivo.
+        </p>
+      )}
+
+      {card?.activeTimer && !card.activeTimer.isMine && (
+        <p className="mb-4 rounded-lg bg-warm-tint p-3 text-sm text-warm-dark">
+          Otra persona está contabilizando tiempo en esta tarjeta. Podrás iniciar el tuyo cuando termine.
+        </p>
+      )}
+
       {mode === "idle" && (
         <div className="flex flex-wrap gap-3">
           <button
             onClick={handleStart}
-            disabled={saving}
+            disabled={saving || (card?.activeTimer != null && !card.activeTimer.isMine)}
             className="rounded-lg bg-primary px-5 py-3 font-medium text-white transition-colors hover:bg-primary-dark disabled:opacity-60"
           >
             Contabilizar

@@ -1,8 +1,6 @@
 import { Router } from "express";
 import { env } from "../config/env.js";
-import { getMe } from "../services/trelloClient.js";
-import { encrypt } from "../services/cryptoService.js";
-import { prisma } from "../db/prisma.js";
+import { verifyTrelloToken } from "../services/userService.js";
 
 export const authRouter = Router();
 
@@ -37,29 +35,13 @@ authRouter.get("/trello/authorize-url", (req, res) => {
 authRouter.post("/trello/session", async (req, res, next) => {
   try {
     const { token } = req.body as { token?: string };
-    if (!token) {
+    if (!token || typeof token !== "string") {
       res.status(400).json({ error: "Falta el token de Trello en el body" });
       return;
     }
 
-    const member = await getMe(token);
-
-    // El token se guarda cifrado (AES-256-GCM, ver cryptoService.ts) — nunca
-    // en texto plano en la base de datos. El valor que sigue circulando por
-    // la app en cada request (header x-trello-token) es siempre el original
-    // sin cifrar; lo cifrado es solo lo que queda en reposo en la tabla.
-    const encryptedToken = encrypt(token);
-    const user = await prisma.user.upsert({
-      where: { trelloMemberId: member.id },
-      update: { trelloToken: encryptedToken, trelloUsername: member.username },
-      create: {
-        trelloMemberId: member.id,
-        trelloUsername: member.username,
-        trelloToken: encryptedToken,
-      },
-    });
-
-    res.json({ userId: user.id, username: user.trelloUsername });
+    const user = await verifyTrelloToken(token);
+    res.json({ userId: user.id, username: user.username });
   } catch (err) {
     next(err);
   }

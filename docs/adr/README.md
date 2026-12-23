@@ -11,6 +11,7 @@ Cada archivo de esta carpeta documenta **una** decisión técnica importante: el
 | [0005](0005-descartar-custom-field-de-trello.md) | Descartar el Custom Field numérico de Trello |
 | [0006](0006-cifrado-del-token-de-trello-en-reposo.md) | Cifrar el token de Trello en reposo |
 | [0007](0007-checklist-de-seguridad-pre-publicacion.md) | Checklist de seguridad pre-publicación (HTTPS, CORS, rate limiting, login CSRF) |
+| [0008](0008-identidad-verificada-y-detener-idempotente.md) | Identidad verificada con Trello en cada request y "detener" idempotente |
 
 La identidad visual personal del proyecto es también una decisión deliberada, pero se documenta aparte en [`docs/estilo-visual.md`](../estilo-visual.md) (paleta, tipografía, dónde se aplica cada una) — un ADR es para decisiones técnicas/arquitectónicas, no para especificaciones de diseño visual.
 

@@ -15,6 +15,8 @@ Un `TimeEntry` abierto (`startedAt` sin `stoppedAt`) se revisa de forma perezosa
 - Se postea un comentario de auditoría (`⚠️ Cronómetro cerrado automáticamente...`) para que quede rastro y el supervisor pueda preguntar qué pasó.
 - Si el trabajo sí se realizó, el usuario corrige el total a mano con "Actualizar" (ADR-0003), que exige justificación.
 
+La misma regla se aplica si alguien le da "Detener" a un cronómetro que ya pasó las 12 horas (por ejemplo, una pestaña que quedó abierta): se cierra con duración cero, con el mismo comentario, y la pantalla explica cómo corregirlo. *(Aclarado el 2026-12-23: antes ese camino acreditaba toda la duración.)*
+
 ## Alternativas consideradas
 
 - **Acreditar la duración real al vencer:** se descartó porque abriría la puerta a que alguien "olvide" el cronómetro a propósito para sumar horas no trabajadas.

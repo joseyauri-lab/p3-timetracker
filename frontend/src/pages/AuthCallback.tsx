@@ -36,8 +36,8 @@ export function AuthCallback() {
       method: "POST",
       body: JSON.stringify({ token }),
     })
-      .then(({ userId, username }) => {
-        setSession(token, username, userId);
+      .then(({ username }) => {
+        setSession(token, username);
         navigate("/boards", { replace: true });
       })
       .catch((err) => {

@@ -1,18 +1,18 @@
-import { Router } from "express";
+import { Router, type Response } from "express";
 import { getOpenBoards, getOrganizations } from "../services/trelloClient.js";
-import { HttpError } from "../middleware/errorHandler.js";
+import { requireUser, type AuthLocals } from "../middleware/requireUser.js";
 import { prisma } from "../db/prisma.js";
 import { getBoardIdsWithActiveTimers } from "../services/timerLifecycle.js";
 
 export const boardsRouter = Router();
+boardsRouter.use(requireUser);
 
 // Requiere el token de Trello del usuario en el header x-trello-token.
 // TODO (siguiente iteración): reemplazar esto por una sesión real en vez de
 // pasar el token en cada request.
-boardsRouter.get("/", async (req, res, next) => {
+boardsRouter.get("/", async (_req, res: Response<unknown, AuthLocals>, next) => {
   try {
-    const token = req.header("x-trello-token");
-    if (!token) throw new HttpError(401, "Falta el header x-trello-token");
+    const { user, trelloToken: token } = res.locals;
 
     const [boards, organizations] = await Promise.all([
       getOpenBoards(token),
@@ -36,7 +36,7 @@ boardsRouter.get("/", async (req, res, next) => {
     // Qué tableros tienen al menos una tarjeta con el cronómetro corriendo —
     // se resuelve contra la caché local, sin volver a pedirle las tarjetas a
     // Trello (ver timerLifecycle.ts).
-    const activeBoardIds = await getBoardIdsWithActiveTimers(token);
+    const activeBoardIds = await getBoardIdsWithActiveTimers(user.id, token);
 
     // El frontend agrupa por workspace y ordena alfabéticamente — le mandamos
     // el nombre ya resuelto para que no tenga que hacer un segundo join.
