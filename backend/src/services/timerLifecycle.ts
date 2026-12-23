@@ -36,25 +36,33 @@ export async function checkActiveTimer(
     return { entryId: openEntry.id, startedAt: openEntry.startedAt, isMine: openEntry.userId === userId };
   }
 
-  // Venció: se cierra con duración 0 — el acumulado de la tarjeta NO se toca,
-  // solo queda la marca de auditoría en Trello.
+  await closeExpiredTimer(openEntry.id, cardId, trelloToken);
+  return null;
+}
+
+// Cierra un cronómetro vencido con duración 0: el acumulado de la tarjeta NO se
+// toca, solo queda la marca de auditoría en Trello. Se usa tanto al consultar la
+// tarjeta como cuando alguien le da "Detener" pasado el tope (ver ADR-0004).
+export async function closeExpiredTimer(
+  entryId: number,
+  cardId: string,
+  trelloToken: string,
+): Promise<void> {
   // El filtro `stoppedAt: null` hace que solo una request lo cierre (y comente en
   // Trello) si varias lo encuentran vencido a la vez.
   const closed = await prisma.timeEntry.updateMany({
-    where: { id: openEntry.id, stoppedAt: null },
+    where: { id: entryId, stoppedAt: null },
     data: { stoppedAt: new Date(), durationMinutes: 0 },
   });
-  if (closed.count === 0) return null;
+  if (closed.count === 0) return;
 
   try {
     const card = await prisma.cardCache.findUniqueOrThrow({ where: { id: cardId } });
     await postAuditComment(cardId, buildTimeoutAuditCommentText(card.accumulatedMinutes), trelloToken);
-    await prisma.timeEntry.update({ where: { id: openEntry.id }, data: { syncedToTrello: true } });
+    await prisma.timeEntry.update({ where: { id: entryId }, data: { syncedToTrello: true } });
   } catch (trelloErr) {
     console.error("No se pudo postear el comentario de auditoría del cierre automático:", trelloErr);
   }
-
-  return null;
 }
 
 // Un tablero puede tener varias tarjetas y, en casos válidos aunque poco

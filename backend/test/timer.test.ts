@@ -211,6 +211,27 @@ test("un cronómetro vencido consultado a la vez deja un solo comentario y no su
   assert.equal(comments.length, 1);
 });
 
+test("detener un cronómetro de más de 12 horas lo cierra sin sumar tiempo", async () => {
+  const entry = await openTimer(ana, 12 * 60 + 1);
+  const stops = [1, 2].map(() => call("POST", "/timer/stop", "token-ana", { entryId: entry.id }));
+  for (const stop of await Promise.all(stops)) {
+    assert.equal(stop.status, 200);
+    assert.equal(stop.body.expired, true);
+    assert.equal(stop.body.durationMinutes, 0);
+    assert.equal(stop.body.accumulatedMinutes, 100);
+  }
+  assert.equal(await accumulated(), 100);
+  assert.equal(comments.length, 1);
+  assert.match(comments[0]!.text, /cerrado automáticamente/);
+});
+
+test("detener un cronómetro de casi 12 horas suma todo el tiempo", async () => {
+  const entry = await openTimer(ana, 12 * 60 - 1);
+  const stop = await call("POST", "/timer/stop", "token-ana", { entryId: entry.id });
+  assert.equal(stop.body.expired, undefined);
+  assert.equal(await accumulated(), 100 + 12 * 60 - 1);
+});
+
 test("si Trello se cae, quien ya estaba verificado puede detener su cronómetro", async () => {
   const entry = await openTimer(ana, 10);
   await call("GET", "/boards/board1/cards/card1", "token-ana"); // deja la identidad verificada

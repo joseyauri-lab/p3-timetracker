@@ -445,6 +445,11 @@ paths:
                     properties:
                       accumulatedMinutes:
                         type: integer
+                      expired:
+                        type: boolean
+                        description: >
+                          true si pasó el tope de 12h y se cerró sin acreditar
+                          tiempo (ADR-0004); ausente en un cierre normal
         "400":
           description: Falta entryId, o la entrada no tiene un cronómetro en curso
           content:

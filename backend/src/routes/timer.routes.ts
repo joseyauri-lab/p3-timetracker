@@ -6,9 +6,10 @@ import {
   assertJustificacionValida,
   buildAuditCommentText,
   calculateDurationMinutes,
+  isTimerExpired,
 } from "../services/timeService.js";
 import { getCard, getOpenBoards, postAuditComment } from "../services/trelloClient.js";
-import { checkActiveTimer } from "../services/timerLifecycle.js";
+import { checkActiveTimer, closeExpiredTimer } from "../services/timerLifecycle.js";
 
 export const timerRouter = Router();
 timerRouter.use(requireUser);
@@ -78,6 +79,23 @@ timerRouter.post("/timer/stop", async (req, res: Response<unknown, AuthLocals>, 
       throw new HttpError(403, "Solo quien inició el cronómetro puede detenerlo");
     }
     if (!entry.startedAt) throw new HttpError(400, "Esta entrada no tiene un cronómetro en curso");
+
+    // Pasó el tope de horas: se cierra sin acreditar tiempo, igual que si alguien
+    // hubiera consultado la tarjeta (ADR-0004). `expired` le permite a la pantalla
+    // explicarlo, también si el cierre automático ocurrió antes de esta orden.
+    if (isTimerExpired(entry.startedAt, entry.stoppedAt ?? undefined)) {
+      await closeExpiredTimer(entry.id, entry.cardId, token);
+      const closed = await prisma.timeEntry.findUniqueOrThrow({
+        where: { id: entry.id },
+        include: { card: true },
+      });
+      const { card, ...closedEntry } = closed;
+      return res.json({
+        ...closedEntry,
+        accumulatedMinutes: card.accumulatedMinutes,
+        expired: closedEntry.durationMinutes === 0,
+      });
+    }
 
     const stoppedAt = new Date();
     const durationMinutes = calculateDurationMinutes(entry.startedAt, stoppedAt);

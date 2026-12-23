@@ -38,6 +38,7 @@ export function CardDetail() {
   const [startedAt, setStartedAt] = useState<Date | null>(null);
   const [activeEntryId, setActiveEntryId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
+  const [expiredNotice, setExpiredNotice] = useState(false);
 
   const trelloToken = getTrelloToken();
 
@@ -69,6 +70,7 @@ export function CardDetail() {
 
   async function handleStart() {
     if (!trelloToken || !cardId) return;
+    setExpiredNotice(false);
     setSaving(true); // evita que un doble clic inicie dos cronómetros
     setError(null);
     try {
@@ -92,12 +94,13 @@ export function CardDetail() {
     setSaving(true);
     setError(null);
     try {
-      const updated = await apiFetch<{ accumulatedMinutes: number }>("/api/timer/stop", {
+      const updated = await apiFetch<{ accumulatedMinutes: number; expired?: boolean }>("/api/timer/stop", {
         method: "POST",
         trelloToken,
         body: JSON.stringify({ entryId: activeEntryId }),
       });
       setCard((prev) => (prev ? { ...prev, accumulatedMinutes: updated.accumulatedMinutes } : prev));
+      setExpiredNotice(updated.expired === true);
       setMode("idle");
       setStartedAt(null);
       setActiveEntryId(null);
@@ -123,6 +126,7 @@ export function CardDetail() {
         body: JSON.stringify({ cardId, totalMinutes: nuevoTotalMinutos, justificacion }),
       });
       setCard((prev) => (prev ? { ...prev, accumulatedMinutes: updated.accumulatedMinutes } : prev));
+      setExpiredNotice(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo guardar la actualización manual");
     } finally {
@@ -170,6 +174,13 @@ export function CardDetail() {
       </p>
 
       {error && <p className="mb-4 text-red-600">{error}</p>}
+
+      {expiredNotice && (
+        <p className="mb-4 rounded-lg bg-warm-tint p-3 text-sm text-warm-dark">
+          El cronómetro llevaba más de 12 horas abierto y se cerró sin sumar tiempo. Si trabajaste ese
+          tiempo, regístralo con "Actualizar" indicando el motivo.
+        </p>
+      )}
 
       {card?.activeTimer && !card.activeTimer.isMine && (
         <p className="mb-4 rounded-lg bg-warm-tint p-3 text-sm text-warm-dark">
