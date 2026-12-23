@@ -1,8 +1,8 @@
 import { Router, type Response } from "express";
 import { getOpenBoards, getOrganizations } from "../services/trelloClient.js";
 import { requireUser, type AuthLocals } from "../middleware/requireUser.js";
-import { prisma } from "../db/prisma.js";
 import { getBoardIdsWithActiveTimers } from "../services/timerLifecycle.js";
+import { saveBoard } from "../services/workItems.js";
 
 export const boardsRouter = Router();
 boardsRouter.use(requireUser);
@@ -23,15 +23,7 @@ boardsRouter.get("/", async (_req, res: Response<unknown, AuthLocals>, next) => 
     // Cacheamos cada tablero visto en la BD local — es lo que permite que,
     // al entrar a sus tarjetas, ya exista la fila padre para guardar el
     // acumulado de tiempo (ver cards.routes.ts y docs/arquitectura-y-requisitos.md §5).
-    await Promise.all(
-      boards.map((board) =>
-        prisma.boardCache.upsert({
-          where: { id: board.id },
-          update: { name: board.name, lastSyncedAt: new Date() },
-          create: { id: board.id, name: board.name, lastSyncedAt: new Date() },
-        }),
-      ),
-    );
+    await Promise.all(boards.map(saveBoard));
 
     // Qué tableros tienen al menos una tarjeta con el cronómetro corriendo —
     // se resuelve contra la caché local, sin volver a pedirle las tarjetas a

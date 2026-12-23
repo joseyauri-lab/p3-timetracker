@@ -6,7 +6,7 @@ Registro de tiempo por tarea, integrado directamente con Trello — sin planilla
 ![License](https://img.shields.io/badge/license-MIT-blue)
 ![Node](https://img.shields.io/badge/node-LTS-339933?logo=node.js&logoColor=white)
 ![React](https://img.shields.io/badge/frontend-React%20%2B%20Vite-61DAFB?logo=react&logoColor=white)
-![SQLite](https://img.shields.io/badge/db-SQLite-003B57?logo=sqlite&logoColor=white)
+![Supabase](https://img.shields.io/badge/db-Supabase%20Postgres-3ECF8E?logo=supabase&logoColor=white)
 
 ## Qué problema resuelve
 
@@ -20,10 +20,11 @@ Registrar cuánto tiempo se dedica a cada tarjeta de Trello normalmente implica 
 
 - [`docs/historias-de-usuario.md`](docs/historias-de-usuario.md) — qué hace la app, por historia de usuario con criterios de aceptación.
 - [`docs/arquitectura-y-requisitos.md`](docs/arquitectura-y-requisitos.md) — arquitectura (diagramas C4), modelo de datos, integración con Trello, flujo funcional.
-- [`docs/adr/`](docs/adr/README.md) — decisiones de arquitectura clave, una por archivo (formato MADR): por qué SQLite, por qué se descartó el Custom Field de Trello, por qué el límite de 12h, etc.
+- [`docs/adr/`](docs/adr/README.md) — decisiones de arquitectura clave, una por archivo (formato MADR): por qué Postgres en Supabase, por qué se descartó el Custom Field de Trello, por qué el límite de 12h, etc.
 - [`docs/openapi.yaml`](docs/openapi.yaml) — contrato de la API REST del backend (se puede abrir en [Swagger Editor](https://editor.swagger.io/) o cualquier visor de OpenAPI).
 - [`docs/guia-puesta-en-marcha.md`](docs/guia-puesta-en-marcha.md) — cómo instalar Node.js, correr el backend y el frontend, y configurar el API Key de Trello, paso a paso (ambiente de **desarrollo**).
-- [`docs/despliegue.md`](docs/despliegue.md) — cómo desplegar a **UAT y Producción** (Render + Turso), variables de entorno por ambiente, checklist post-deploy.
+- [`docs/despliegue.md`](docs/despliegue.md) — cómo desplegar a **UAT y Producción** (Render + Supabase), variables de entorno por ambiente, checklist post-deploy.
+- [`docs/historico.md`](docs/historico.md) — cómo consultar las horas registradas antes de pasar a Supabase.
 - [`docs/guia-git-paso-a-paso.md`](docs/guia-git-paso-a-paso.md) — guía de Git usada para poner en marcha este mismo repositorio.
 - [`docs/glosario-tecnico.md`](docs/glosario-tecnico.md) — términos técnicos explicados en simple a medida que aparecen.
 - [`docs/como-funciona-registro-de-tiempo.md`](docs/como-funciona-registro-de-tiempo.md) — cómo quedó implementado el registro de tiempo: caché local, sincronización con Trello, y los conceptos técnicos detrás de cada pieza.
@@ -48,7 +49,7 @@ Si vas a retomar o desplegar este proyecto sin haber estado en su desarrollo, es
 | Frontend | React + Vite + TypeScript + Tailwind CSS |
 | Backend | Node.js + Express + TypeScript |
 | ORM | Prisma |
-| Base de datos | SQLite (un solo archivo, sin servidor) |
+| Base de datos | Postgres (Supabase; en desarrollo, el que trae Prisma) |
 | Integración | Trello REST API (OAuth + comentarios de auditoría) |
 
 Detalle completo y justificación de cada elección en el documento de arquitectura.
@@ -59,7 +60,7 @@ Detalle completo y justificación de cada elección en el documento de arquitect
 Frontend (SPA) ──▶ Backend (Express) ──▶ Trello REST API
                         │
                         ▼
-                  SQLite (usuarios, tableros/tarjetas en caché, sesiones de tiempo)
+                  Postgres (usuarios, tableros/tarjetas en caché, sesiones de tiempo)
 ```
 
 El cronómetro vive en el backend (no solo en el navegador), así que cerrar la pestaña por accidente no hace perder una sesión en curso.
@@ -82,7 +83,8 @@ cd backend
 npm install
 cp .env.example .env        # completa TRELLO_API_KEY, TRELLO_API_SECRET, ENCRYPTION_KEY
 npm run prisma:generate     # genera el cliente de Prisma a partir de prisma/schema.prisma
-npm run prisma:migrate      # crea dev.db con el modelo de datos
+npm run db:dev              # base de datos local; dejarla abierta y seguir en otra terminal
+npm run prisma:migrate      # crea las tablas
 npm run dev                 # http://localhost:3001 — probar con GET /health
 ```
 

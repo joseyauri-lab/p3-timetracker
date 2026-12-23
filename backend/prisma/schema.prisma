@@ -1,4 +1,7 @@
-// Ver docs/arquitectura-y-requisitos.md §5 para la justificación de cada tabla.
+// Ver docs/arquitectura-y-requisitos.md §5 y docs/adr/0009-postgres-en-supabase.md.
+//
+// Lo que Prisma no sabe expresar (el índice único parcial, los CHECK, RLS y el
+// esquema `historico`) está escrito a mano en prisma/migrations/.
 
 generator client {
   provider = "prisma-client"
@@ -10,69 +13,103 @@ generator client {
   output   = "../src/generated/prisma"
 }
 
-// Prisma 7: la conexión ya no se declara aquí con `url` — vive en prisma.config.ts
-// (para Migrate) y se pasa como "adapter" al construir PrismaClient en
-// src/db/prisma.ts (para la app). Ver docs/glosario-tecnico.md.
+// Prisma 7: la conexión no se declara aquí. Vive en prisma.config.ts (para
+// Migrate) y en src/db/prisma.ts (para la app); ambas usan src/db/connection.ts.
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
 }
 
-model User {
-  id              Int      @id @default(autoincrement())
-  trelloMemberId  String   @unique @map("trello_member_id")
-  trelloUsername  String   @map("trello_username")
-  trelloToken     String   @map("trello_token") // cifrado en reposo — ver §8 del documento de arquitectura
-  createdAt       DateTime @default(now()) @map("created_at")
+// Aplicación externa de la que vienen los tableros y las actividades.
+enum Provider {
+  trello
+  jira // todavía sin uso: la conexión con Jira llega en un PR posterior
+}
 
+enum TimeEntryType {
+  contabilizado // cronómetro
+  actualizacion // corrección manual, con justificación obligatoria
+}
+
+// La persona, sin depender de Trello ni de Jira.
+model User {
+  id          Int      @id @default(autoincrement())
+  displayName String   @map("display_name")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  connections Connection[]
   timeEntries TimeEntry[]
 
   @@map("users")
 }
 
-model BoardCache {
-  id             String    @id // id de tablero en Trello
-  name           String
-  customFieldId  String?   @map("custom_field_id") // id del Custom Field "Tiempo registrado (min)"
-  completed      Boolean   @default(false) // marcado en Fase 2
-  lastSyncedAt   DateTime? @map("last_synced_at")
+// Cuenta de una persona en un proveedor. Una cuenta externa es de una sola persona.
+model Connection {
+  id                Int      @id @default(autoincrement())
+  userId            Int      @map("user_id")
+  provider          Provider
+  externalAccountId String   @map("external_account_id")
+  username          String
+  accessToken       String   @map("access_token") // cifrado en reposo — ver ADR-0006
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  cards CardCache[]
+  user User @relation(fields: [userId], references: [id])
 
-  @@map("boards_cache")
+  @@unique([provider, externalAccountId])
+  @@index([userId])
+  @@map("connections")
 }
 
-model CardCache {
-  id                  String   @id // id de tarjeta en Trello
-  boardId             String   @map("board_id")
-  name                String
-  listName            String?  @map("list_name")
-  closed              Boolean  @default(false) // espejo directo del atributo nativo `closed` de Trello
-  accumulatedMinutes  Int      @default(0) @map("accumulated_minutes")
-  lastSyncedAt        DateTime? @map("last_synced_at")
+model Board {
+  id           Int       @id @default(autoincrement())
+  provider     Provider
+  site         String    @default("") // sitio de Atlassian; vacío en Trello, que no tiene sitios
+  externalId   String    @map("external_id") // id del tablero en el proveedor
+  name         String
+  lastSyncedAt DateTime? @map("last_synced_at") @db.Timestamptz(3)
 
-  board       BoardCache  @relation(fields: [boardId], references: [id])
+  workItems WorkItem[]
+
+  @@unique([provider, site, externalId])
+  @@map("boards")
+}
+
+// Tarjeta de Trello o actividad de Jira. El tiempo acumulado no se guarda aquí:
+// es la suma de sus time_entries.
+model WorkItem {
+  id           Int       @id @default(autoincrement())
+  boardId      Int       @map("board_id")
+  provider     Provider
+  site         String    @default("")
+  externalId   String    @map("external_id") // id de la tarjeta o actividad en el proveedor
+  name         String
+  listName     String?   @map("list_name") // columna de Trello o estado de Jira
+  closed       Boolean   @default(false)
+  lastSyncedAt DateTime? @map("last_synced_at") @db.Timestamptz(3)
+
+  board       Board       @relation(fields: [boardId], references: [id])
   timeEntries TimeEntry[]
 
-  @@map("cards_cache")
+  @@unique([provider, site, externalId])
+  @@index([boardId])
+  @@map("work_items")
 }
 
-// SQLite no soporta enums nativos en Prisma, así que "tipo" se guarda como texto
-// y el conjunto de valores válidos ("contabilizado" | "actualizacion") se valida
-// en la capa de aplicación — ver src/services/timeService.ts.
 model TimeEntry {
-  id               Int       @id @default(autoincrement())
-  cardId           String    @map("card_id")
-  userId           Int       @map("user_id")
-  tipo             String
-  startedAt        DateTime? @map("started_at") // solo aplica a 'contabilizado'
-  stoppedAt        DateTime? @map("stopped_at")
-  durationMinutes  Int       @map("duration_minutes")
-  justificacion    String?   // obligatoria si tipo = 'actualizacion' (se valida en la capa de servicio)
-  syncedToTrello   Boolean   @default(false) @map("synced_to_trello")
-  createdAt        DateTime  @default(now()) @map("created_at")
+  id              Int           @id @default(autoincrement())
+  workItemId      Int           @map("work_item_id")
+  userId          Int           @map("user_id")
+  tipo            TimeEntryType
+  startedAt       DateTime?     @map("started_at") @db.Timestamptz(3) // solo aplica a 'contabilizado'
+  stoppedAt       DateTime?     @map("stopped_at") @db.Timestamptz(3)
+  durationMinutes Int           @map("duration_minutes") // negativo si una corrección resta tiempo
+  justificacion   String? // obligatoria si tipo = 'actualizacion'
+  synced          Boolean       @default(false) // si el comentario llegó al proveedor
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  card CardCache @relation(fields: [cardId], references: [id])
-  user User      @relation(fields: [userId], references: [id])
+  workItem WorkItem @relation(fields: [workItemId], references: [id])
+  user     User     @relation(fields: [userId], references: [id])
 
+  @@index([workItemId])
+  @@index([userId])
   @@map("time_entries")
 }

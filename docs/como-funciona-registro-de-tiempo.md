@@ -18,7 +18,7 @@ Antes de esto, la app mostraba **datos de ejemplo** (un tablero inventado, una t
 
 Este es el concepto central de todo el diseño. La app **no consulta Trello en cada clic** — eso sería lento y frágil (si Trello se cae o hay un límite de solicitudes, la app se cae con él). En cambio:
 
-1. Cuando el usuario ve un tablero o una tarjeta, la app **copia esos datos a su propia base de datos local** (SQLite) — eso es tener una **caché** de los datos externos.
+1. Cuando el usuario ve un tablero o una tarjeta, la app **copia esos datos a su propia base de datos** (Postgres) — eso es tener una **caché** de los datos externos.
 2. El tiempo acumulado se calcula y se guarda **primero en la base local** — esa es la fuente de verdad de la app.
 3. Recién después, la app le avisa a Trello (posteando un comentario). Si ese aviso falla, el dato local ya quedó guardado — no se pierde nada.
 
@@ -42,7 +42,7 @@ Se usa para guardar cada tablero y cada tarjeta que el usuario va viendo — as�
 
 ## 4. Relación entre tablas (llaves foráneas)
 
-La base de datos tiene tres tablas relacionadas: `boards_cache` → `cards_cache` → `time_entries` (ver `docs/arquitectura-y-requisitos.md` §5). Una tarjeta (`CardCache`) **no puede existir sin su tablero** (`BoardCache`) — es una llave foránea, igual que en SQL Server. Por eso el backend guarda primero los tableros (al visitar "Tus tableros") y solo después puede guardar las tarjetas de ese tablero.
+La base de datos tiene tres tablas relacionadas: `boards` → `work_items` → `time_entries` (ver `docs/arquitectura-y-requisitos.md` §5). Una tarjeta (`WorkItem`) **no puede existir sin su tablero** (`Board`) — es una llave foránea, igual que en SQL Server. Por eso el backend guarda primero los tableros (al visitar "Tus tableros") y solo después puede guardar las tarjetas de ese tablero.
 
 ## 5. Endpoints nuevos del backend (API REST propia)
 

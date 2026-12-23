@@ -1,8 +1,8 @@
 import { Router, type Response } from "express";
 import { getOpenCards, getCard, getOpenLists } from "../services/trelloClient.js";
 import { requireUser, type AuthLocals } from "../middleware/requireUser.js";
-import { prisma } from "../db/prisma.js";
-import { checkActiveTimer } from "../services/timerLifecycle.js";
+import { checkActiveTimer, getActiveTimers } from "../services/timerLifecycle.js";
+import { getAccumulated, getAccumulatedMinutes, requireBoard, saveCard } from "../services/workItems.js";
 
 export const cardsRouter = Router();
 cardsRouter.use(requireUser);
@@ -23,48 +23,26 @@ cardsRouter.get("/:boardId/cards", async (req, res: Response<unknown, AuthLocals
 
     // Cachea cada tarjeta vista — necesario para poder acumular tiempo sobre
     // ella más adelante (POST /timer/start|stop, /time/manual).
-    await Promise.all(
-      cards.map((card) =>
-        prisma.cardCache.upsert({
-          where: { id: card.id },
-          update: {
-            name: card.name,
-            closed: card.closed,
-            listName: listNameById.get(card.idList) ?? null,
-            lastSyncedAt: new Date(),
-          },
-          create: {
-            id: card.id,
-            boardId,
-            name: card.name,
-            closed: card.closed,
-            listName: listNameById.get(card.idList) ?? null,
-            lastSyncedAt: new Date(),
-          },
-        }),
-      ),
+    const board = await requireBoard(boardId, token);
+    const items = await Promise.all(
+      cards.map((card) => saveCard(card, board.id, listNameById.get(card.idList) ?? null)),
     );
-
-    const cached = await prisma.cardCache.findMany({
-      where: { id: { in: cards.map((c) => c.id) } },
-    });
-    const accumulatedById = new Map(cached.map((c) => [c.id, c.accumulatedMinutes]));
+    const itemIdByCard = new Map(items.map((item) => [item.externalId, item.id]));
+    const itemIds = items.map((item) => item.id);
 
     // De paso, revisa si alguna tarjeta tiene un cronómetro abierto — y si
     // lleva más de TIMER_AUTO_CLOSE_HOURS corriendo, lo cierra solo (ver
     // timerLifecycle.ts). El resultado sirve para la marca visual "En curso".
-    const activeTimerEntries = await Promise.all(
-      cards.map(async (card) => [card.id, await checkActiveTimer(card.id, user.id, token)] as const),
-    );
-    const activeTimerById = new Map(activeTimerEntries);
+    const activeTimers = await getActiveTimers(itemIds, user.id, token);
+    const accumulated = await getAccumulatedMinutes(itemIds);
 
     res.json({
       lists, // ya vienen en el orden real de columnas del tablero (izquierda a derecha)
       cards: cards.map((card) => ({
         ...card,
         listName: listNameById.get(card.idList) ?? "Sin columna",
-        accumulatedMinutes: accumulatedById.get(card.id) ?? 0,
-        activeTimer: activeTimerById.get(card.id) ?? null,
+        accumulatedMinutes: accumulated.get(itemIdByCard.get(card.id)!) ?? 0,
+        activeTimer: activeTimers.get(itemIdByCard.get(card.id)!) ?? null,
       })),
     });
   } catch (err) {
@@ -78,24 +56,16 @@ cardsRouter.get("/:boardId/cards/:cardId", async (req, res: Response<unknown, Au
   try {
     const { user, trelloToken: token } = res.locals;
 
-    const { boardId, cardId } = req.params;
+    const { cardId } = req.params;
     const card = await getCard(cardId, token);
 
-    const cached = await prisma.cardCache.upsert({
-      where: { id: card.id },
-      update: { name: card.name, closed: card.closed, lastSyncedAt: new Date() },
-      create: {
-        id: card.id,
-        boardId,
-        name: card.name,
-        closed: card.closed,
-        lastSyncedAt: new Date(),
-      },
-    });
+    // El tablero sale de Trello y no de la URL, que podría no corresponder.
+    const board = await requireBoard(card.idBoard, token);
+    const item = await saveCard(card, board.id);
 
-    const activeTimer = await checkActiveTimer(card.id, user.id, token);
+    const activeTimer = await checkActiveTimer(item.id, user.id, token);
 
-    res.json({ ...card, accumulatedMinutes: cached.accumulatedMinutes, activeTimer });
+    res.json({ ...card, accumulatedMinutes: await getAccumulated(item.id), activeTimer });
   } catch (err) {
     next(err);
   }

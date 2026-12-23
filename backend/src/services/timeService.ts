@@ -1,4 +1,4 @@
-import type { TimeEntryType } from "../types.js";
+import type { TimeEntryType } from "../generated/prisma/client.js";
 
 // Tope de horas que un cronómetro puede quedar "abierto" (started_at sin
 // stopped_at) antes de considerarse abandonado. No hay ningún proceso

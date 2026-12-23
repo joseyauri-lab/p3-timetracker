@@ -75,12 +75,18 @@ Ese archivo `.env` es donde más adelante van tu API Key/Secret de Trello. Por a
 npm run prisma:generate
 ```
 
-**2.6 — Crea la base de datos local:**
+**2.6 — Prende la base de datos local, en su propia ventana de terminal:**
+```
+npm run db:dev
+```
+Es un Postgres que trae Prisma; no hay que instalar nada aparte. **Deja esa ventana abierta** y sigue en otra, también dentro de `backend/`. Los datos se conservan al cerrarla.
+
+**2.7 — Crea las tablas:**
 ```
 npm run prisma:migrate
 ```
 
-**2.7 — Prende el backend (la cocina):**
+**2.8 — Prende el backend (la cocina):**
 ```
 npm run dev
 ```
@@ -123,13 +129,17 @@ Va a mostrar una URL, normalmente `http://localhost:5173`. Ábrela en tu navegad
 
 No hace falta repetir `npm install` ni los pasos de Prisma cada vez — solo la primera vez. De ahí en adelante, para trabajar en el proyecto:
 ```
+cd backend && npm run db:dev
+```
+en una terminal,
+```
 cd backend && npm run dev
 ```
-en una terminal, y
+en otra, y
 ```
 cd frontend && npm run dev
 ```
-en otra.
+en una tercera.
 
 ## 6. Configurar tu API Key de Trello (para el login real)
 
@@ -174,8 +184,9 @@ Con el paso 2 y 3 la app ya corre, pero el botón "Conectar con Trello" necesita
 
 ## Errores comunes
 
+- **`ECONNREFUSED` o `Can't reach database server` al prender el backend o crear las tablas** → la base local no está prendida: `npm run db:dev` en otra ventana (paso 2.6).
 - **`npm warn install-scripts ... not yet covered by allowScripts`** → npm (versiones recientes) bloquea por seguridad que un paquete ejecute código propio al instalarse, hasta que tú lo apruebas explícitamente. Es protección contra paquetes maliciosos, no un error. Se resuelve con `npm install-scripts approve <paquete>` (uno por uno) y repitiendo `npm install` — ver el paso 2.3 arriba. Hay que repetirlo cada vez que se borra `node_modules` desde cero.
 - **`npm run prisma:generate` falla con `Error: The datasource property 'url' is no longer supported in schema files...`** → si alguna vez ves esto, es que Prisma cambió de versión mayor otra vez y volvió a mover dónde va la configuración de conexión. En este proyecto ya está resuelto (usamos `prisma.config.ts` + un "adapter" en `src/db/prisma.ts`, ver `docs/glosario-tecnico.md`) — si reaparece, probablemente sea una versión de Prisma más nueva todavía con otro cambio similar.
-- **`npm install` intenta compilar algo con `node-gyp` y falla pidiendo Python / Visual Studio Build Tools** (típico en Windows con paquetes que incluyen código nativo, como pasó con `better-sqlite3`) → en vez de instalar todo ese entorno de compilación, la salida más simple suele ser buscar una alternativa a ese paquete que ya traiga versiones precompiladas para tu sistema (en este proyecto, cambiamos a `@prisma/adapter-libsql` por esa razón). Si community/documentación no ofrece alternativa, ahí sí tocaría instalar Python + Build Tools.
+- **`npm install` intenta compilar algo con `node-gyp` y falla pidiendo Python / Visual Studio Build Tools** (típico en Windows con paquetes que incluyen código nativo, como pasó con `better-sqlite3`) → en vez de instalar todo ese entorno de compilación, la salida más simple suele ser buscar una alternativa a ese paquete que ya traiga versiones precompiladas para tu sistema (en este proyecto se descartó `better-sqlite3` por esa razón). Si community/documentación no ofrece alternativa, ahí sí tocaría instalar Python + Build Tools.
 - **Node.js no está instalado** (`bash: node: command not found`) → instalar la versión LTS desde nodejs.org y **cerrar y volver a abrir la terminal** antes de verificar con `node -v`.
 - **Al hacer clic en "Conectar con Trello" aparece `Invalid return_url. The return URL should match the application's allowed origins.`** → falta el paso 6.2 de arriba: tu API Key de Trello necesita tener registrado `http://localhost:5173` en su campo **"Allowed Origins"** (pantalla "API key" de tu app en `trello.com/power-ups/admin`). Si ese campo está vacío, **ningún** login funciona — es una protección de Trello para que nadie use tu Key para redirigir usuarios a otro sitio. Después de agregarlo y guardar, no hace falta reiniciar nada — solo vuelve a intentar el login.

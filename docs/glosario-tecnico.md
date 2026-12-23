@@ -24,7 +24,7 @@ Esa es la novedad conceptual más grande. El resto de esta guía son las piezas 
 | Node.js | Runtime que ejecuta JS/TS fuera del navegador | La "plataforma" en general — comparable a tener el CLR (.NET) o la JVM (Java) instalados |
 | TypeScript | JavaScript con tipos, compila a JS | C# o Java mismos — tipado fuerte que JS nunca tuvo por sí solo |
 | Express | Framework para exponer una API HTTP | ASP.NET Web API / WCF REST, un Servlet de Java |
-| Prisma + SQLite | ORM + motor de base de datos | Entity Framework/Hibernate + una base SQL Server instalada como servicio |
+| Prisma + Postgres | ORM + motor de base de datos | Entity Framework/Hibernate + una base SQL Server instalada como servicio |
 | React | Librería para construir la interfaz en el navegador | Razor Pages / JSP renderizando HTML en el servidor |
 | Vite | Empaqueta y sirve el frontend en desarrollo | IIS Express / el servidor de desarrollo integrado en Visual Studio |
 | Tailwind CSS | Estilos mediante clases utilitarias en el HTML | Hojas de estilo CSS separadas, o Bootstrap con sus propias clases de componente |
@@ -63,15 +63,15 @@ Esa es la novedad conceptual más grande. El resto de esta guía son las piezas 
 
 ## Base de datos
 
-### Motor de base de datos vs. ORM (SQLite vs. Prisma)
+### Motor de base de datos vs. ORM (Postgres vs. Prisma)
 
 Son dos capas distintas, no lo mismo:
 
-**Motor de base de datos** (ej. SQL Server, PostgreSQL, MySQL, **SQLite** — el que usamos aquí): el programa que realmente guarda y busca los datos. SQL Server corre como **servicio** (hay que instalarlo, corre en segundo plano, escucha un puerto). **SQLite es distinto a propósito: no es un servicio, no se instala aparte, no tiene puerto — la "base de datos" es un solo archivo** (`dev.db`) y el motor es solo una librería incluida al hacer `npm install`. Por eso encaja con el objetivo de costo cero y "súper simple".
+**Motor de base de datos** (ej. SQL Server, MySQL, **PostgreSQL** — el que usamos aquí): el programa que realmente guarda y busca los datos. Corre como **servicio** y escucha un puerto. En UAT y Producción lo administra **Supabase**; en tu máquina se prende con `npm run db:dev`, que usa un Postgres incluido en Prisma, sin instalar nada aparte. La primera versión del proyecto usó SQLite (ver [ADR-0009](adr/0009-postgres-en-supabase.md)).
 
-**ORM — Object-Relational Mapper** (Prisma, en nuestro caso): una capa de traducción que se sienta *encima* del motor y te deja escribir código TypeScript normal (`prisma.timeEntry.create(...)`) en vez de SQL a mano. Equivalente conceptual: **Entity Framework** en .NET, **Hibernate** en Java. Prisma no reemplaza al motor, lo traduce — y por eso cambiar de motor más adelante (por ejemplo a PostgreSQL) es, en general, un cambio pequeño en la configuración, no una reescritura del código.
+**ORM — Object-Relational Mapper** (Prisma, en nuestro caso): una capa de traducción que se sienta *encima* del motor y te deja escribir código TypeScript normal (`prisma.timeEntry.create(...)`) en vez de SQL a mano. Equivalente conceptual: **Entity Framework** en .NET, **Hibernate** en Java. Prisma no reemplaza al motor, lo traduce — y por eso el cambio de SQLite a PostgreSQL no obligó a reescribir la app.
 
-**Hace 10 años:** tú instalabas SQL Server Express como servicio de Windows y te conectabas con una cadena de conexión desde Entity Framework. Aquí, SQLite reemplaza a "SQL Server instalado" (sin instalación) y Prisma reemplaza a "Entity Framework" (con una sintaxis distinta pero el mismo rol).
+**Hace 10 años:** tú instalabas SQL Server Express como servicio de Windows y te conectabas con una cadena de conexión desde Entity Framework. Aquí, Postgres en Supabase reemplaza a "SQL Server instalado" (sin instalación) y Prisma reemplaza a "Entity Framework" (con una sintaxis distinta pero el mismo rol).
 
 **Lo que descarga `npx prisma generate`:** herramientas internas propias de Prisma para hacer esa traducción — no un servidor de base de datos.
 

@@ -1,15 +1,18 @@
 import "dotenv/config";
-import { defineConfig, env } from "prisma/config";
+import { defineConfig } from "prisma/config";
+import { migrateUrl } from "./src/db/connection.js";
 
-// Prisma 7 mueve aquí la configuración que antes vivía dentro de schema.prisma
-// (ver el comentario en prisma/schema.prisma). Esto lo usa la CLI (generate/migrate),
-// no la app en tiempo de ejecución — eso está en src/db/prisma.ts.
+// Configuración de la CLI de Prisma (generate/migrate). La app en tiempo de
+// ejecución se conecta desde src/db/prisma.ts.
 export default defineConfig({
   schema: "prisma/schema.prisma",
   migrations: {
     path: "prisma/migrations",
   },
   datasource: {
-    url: env("DATABASE_URL"),
+    url: migrateUrl(),
+    // Solo para `migrate dev` contra la base de `npm run db:dev`, que no deja crear
+    // otra base auxiliar por su cuenta. Vacía en UAT, producción y CI.
+    shadowDatabaseUrl: process.env.SHADOW_POSTGRES_URL || undefined,
   },
 });
