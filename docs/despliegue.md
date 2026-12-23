@@ -13,6 +13,11 @@ que salió a la luz al hacer el primer despliegue real a UAT — el objetivo es 
 repetir el proceso para Producción (o para cualquier proyecto futuro con esta
 misma arquitectura) no tropiece dos veces con lo mismo.
 
+> **Hoy solo existe Producción** (diciembre de 2026): lo que se despliega lo usan
+> personas de verdad. UAT queda descrito como una opción por si más adelante se
+> quiere un ambiente de prueba aparte; donde la guía pide repetir un paso para UAT
+> y Producción, basta con hacerlo una vez.
+
 ## 0. La idea central: un artefacto, muchos ambientes
 
 El mismo código (el mismo commit) se despliega tal cual a UAT y a Producción. Lo
@@ -26,19 +31,13 @@ hardcodeado y hay que sacarlo a una variable de entorno.
 |---|---|---|---|
 | Backend corre en | tu máquina (`npm run dev`) | Render (Web Service, free) | Render (Web Service, free) |
 | Frontend corre en | tu máquina (`npm run dev`) | Render (Static Site, free) | Render (Static Site, free) |
-| Base de datos | archivo SQLite local | Turso (base propia) | Turso (base propia, **distinta** de la de UAT) |
+| Base de datos | Postgres local (`npm run db:dev`) | Supabase (proyecto propio) | Supabase (proyecto propio, **distinto** del de UAT) |
 | `ENCRYPTION_KEY` | una clave de dev | otra clave, distinta | otra clave, distinta |
 | Se actualiza cuando | guardas un archivo (hot reload) | se hace push a `main` (auto-deploy) | tú decides, manualmente, tras probar en UAT |
 
-**Por qué Render + Turso y no otra cosa:** ambos tienen una capa gratuita real
-(sin tarjeta de crédito, sin "free trial" con vencimiento) que alcanza de sobra
-para el tráfico de un proyecto de portafolio de un solo usuario. Fly.io se
-descartó porque dejó de tener capa gratuita real; un VPS ($4–6/mes) es más
-barato que "gratis + límites" en papel, pero exige administrar Linux, Nginx,
-certificados TLS y actualizaciones de sistema operativo tú mismo — más
-fricción de la que un desarrollador junior necesita para su primer despliegue.
-Render + Turso es "`git push` y listo" en ambos extremos (backend y base de
-datos).
+**Por qué Render + Supabase:** ambos tienen una capa gratuita sin tarjeta de
+crédito que alcanza para este proyecto, y ninguno exige administrar un servidor.
+La elección de Supabase está en el [ADR-0009](adr/0009-postgres-en-supabase.md).
 
 ---
 
@@ -46,13 +45,7 @@ datos).
 
 - El repo de este proyecto ya está en GitHub (o GitLab/Bitbucket — Render soporta los tres).
 - Cuenta gratuita en [Render](https://render.com) (puedes crearla con tu cuenta de GitHub, sin tarjeta).
-- Cuenta gratuita en [Turso](https://turso.tech) (sin tarjeta).
-- CLI de Turso instalada localmente (solo hace falta en tu máquina, no en Render):
-
-  ```bash
-  curl -sSfL https://get.tur.so/install.sh | bash
-  turso auth login
-  ```
+- Cuenta gratuita en [Supabase](https://supabase.com/dashboard) (sin tarjeta).
 
 ### 1.1 Disciplina de Git antes de empezar (importante)
 
@@ -74,93 +67,44 @@ antes de asumir que "ya quedó todo subido".
 
 ---
 
-## 2. Base de datos: crear las bases de Turso
+## 2. Base de datos: crear los proyectos de Supabase
 
-UAT y Producción necesitan **cada una su propia base de datos** en Turso —
-nunca comparten una, para que probar en UAT no pueda corromper datos de
-Producción. Dev sigue usando el archivo SQLite local (`prisma/dev.db`), no
-necesita Turso.
+UAT y Producción necesitan **cada una su propio proyecto** en Supabase, para que
+probar en UAT no pueda corromper datos de Producción. El plan gratis permite dos
+proyectos activos.
 
-```bash
-# Una base por ambiente — los nombres son un ejemplo, usa los que prefieras
-turso db create p3-timetracker-uat
-turso db create p3-timetracker-prod
-```
+Para cada ambiente:
 
-Al crear la base, el asistente puede preguntar algo como *"Run this database on
-TursoDB, the Rust rewrite of SQLite. Enables concurrent writes, and more."* —
-dejalo **desactivado**. Es un motor nuevo (en preview, lanzado 2026), con su
-propia librería cliente (`@tursodatabase/serverless`) que no es compatible con
-el adaptador que usa este proyecto (`@prisma/adapter-libsql`), y no aporta nada
-para una app de un solo usuario concurrente. El motor libSQL estándar (la
-opción por defecto, sin el toggle) es el correcto acá.
+1. En [supabase.com/dashboard](https://supabase.com/dashboard) → **New project**, plan **Free**.
+2. Genera la contraseña de la base y guárdala en un gestor de contraseñas.
+3. Elige la región más cercana a la del backend en Render: cada pantalla hace varias consultas y la distancia se nota.
+4. Desactiva la **Data API**. Solo el backend debe llegar a la base.
+5. Pulsa **Connect** y copia la conexión **Session pooler**, la del puerto **5432**. La directa no sirve desde Render, porque usa IPv6, y la del puerto 6543 (Transaction pooler) no sirve para las migraciones.
+6. Reemplaza `[YOUR-PASSWORD]` por la contraseña. Ese texto completo va en `POSTGRES_URL` (§3).
 
-Para cada una, necesitas dos valores que van a variables de entorno en Render:
+**Nunca pongas la conexión en un archivo del repo ni en un chat:** incluye la contraseña.
 
-```bash
-# La URL de conexión (empieza con libsql://) — esto va en DATABASE_URL
-turso db show p3-timetracker-uat --url
-turso db show p3-timetracker-prod --url
+### 2.1 Migraciones
 
-# Un token de autenticación — esto va en TURSO_AUTH_TOKEN
-# (--expiration never porque es para un servicio de backend de larga duración,
-# no para un usuario humano; si prefieres rotarlos periódicamente, usa por
-# ejemplo --expiration 90d y recuerda renovarlo en Render antes de que venza)
-turso db tokens create p3-timetracker-uat --expiration never
-turso db tokens create p3-timetracker-prod --expiration never
-```
+No hay que crear tablas a mano. `npm run build` termina con `prisma migrate deploy`
+(script `postbuild`), que aplica las migraciones pendientes a la base de ese
+ambiente. Si falla, Render cancela el despliegue y sigue corriendo la versión
+anterior.
 
-Guarda estos 4 valores (2 URLs + 2 tokens) en un lugar seguro (un gestor de
-contraseñas) — los vas a pegar en Render en el paso 3. **Nunca los pongas en un
-archivo dentro del repo.**
+### 2.2 Pasar un ambiente de Turso a Supabase
 
-### 2.1 Aplicar el esquema (migraciones) a cada base
+1. Elige un momento en que nadie esté usando la app y detén los cronómetros abiertos: los que queden corriendo en Turso no pasan a Supabase.
+2. En el backend de Render, **agrega** `POSTGRES_URL` y guarda. No toques `DATABASE_URL` ni `TURSO_AUTH_TOKEN`: la versión vieja los sigue usando, e ignora la variable nueva.
+3. Despliega la versión nueva. Si el servicio tiene Auto-Deploy, ocurre solo al fusionar a `main`; si no, usa **Manual Deploy → Deploy latest commit**.
+4. Haz el checklist de §7 en una tarjeta de prueba, porque los comentarios llegan al Trello real. Los totales empiezan en cero.
+5. Copia las horas anteriores ([`historico.md`](historico.md)) y revísalas en Supabase.
+6. Borra `DATABASE_URL` y `TURSO_AUTH_TOKEN` de Render.
 
-Esto es un punto donde es fácil trabarse, así que se explica en detalle: **Prisma
-Migrate no corre directamente contra Turso** (`prisma migrate deploy` está
-pensado para bases de datos a las que Prisma se conecta con su propio driver,
-y Turso no lo soporta todavía para el flujo de migraciones — sí para leer/escribir
-datos, que es lo que hace la app en tiempo de ejecución vía `@prisma/adapter-libsql`).
-El camino que sí funciona es: generar el SQL de la migración localmente (contra
-tu SQLite de desarrollo, que es lo que ya haces) y aplicar ese SQL a Turso a
-mano, desde el dashboard de Turso (pestaña de consola/SQL de la base) o con su CLI.
+**Si la versión nueva no funciona,** en el backend de Render, página **Deploys**, pulsa **Rollback** en el despliegue anterior a la fusión. Vuelve la versión con Turso, con sus variables, y las horas de antes siguen ahí. Ten en cuenta que:
 
-```bash
-# 1. En tu máquina, si aún no generaste la migración inicial:
-cd backend
-npx prisma migrate dev --name init
-# Esto crea backend/prisma/migrations/<timestamp>_init/migration.sql
-
-# 2. Aplica ESE MISMO archivo .sql a cada base de Turso:
-turso db shell p3-timetracker-uat < prisma/migrations/<timestamp>_init/migration.sql
-turso db shell p3-timetracker-prod < prisma/migrations/<timestamp>_init/migration.sql
-```
-
-Si preferís copiar y pegar el SQL directamente en la consola web de Turso en
-vez de usar la CLI, **copiá el contenido tal cual está en el archivo
-`migration.sql` real del proyecto** — no lo reescribas de memoria ni uses una
-versión de un ejemplo o de una guía anterior: el esquema evoluciona (columnas,
-constraints, nombres) y una versión desactualizada crea tablas que no calzan
-con lo que el código espera, dando errores confusos más adelante (típicamente
-`no such column` o `no such table` recién cuando la app intenta usarlas, no en
-el momento de crear la tabla).
-
-**No sigas al paso 3 sin verificar esto:** entrá al dashboard de Turso, abrí la
-base, andá a la pestaña de tablas/datos y confirmá que **las 4 tablas existen**
-(`users`, `boards_cache`, `cards_cache`, `time_entries`). Es un paso de 30
-segundos que evita un error bastante más confuso más adelante: si saltás
-directo a desplegar el backend sin aplicar el SQL, todo el resto del despliegue
-(build, deploy, login con Trello) puede salir perfecto, y el error recién
-aparece cuando alguien intenta usar la app de verdad — un
-`SQLite error: no such table: main.users` en los logs del backend, en el peor
-momento posible para diagnosticarlo (con todo lo demás ya dado por bueno).
-
-Cada vez que en el futuro cambies `schema.prisma` y corras `prisma migrate dev`
-para generar una nueva carpeta de migración, repite este paso con el `.sql`
-nuevo contra UAT primero y, cuando lo hayas verificado ahí, contra Producción.
-Es un paso manual — para el volumen de cambios de este proyecto no se justifica
-automatizarlo, pero si el proyecto creciera, esto es lo primero que se
-llevaría a un pipeline de CI/CD.
+- Las horas registradas en Supabase mientras tanto no pasan a Turso.
+- Render apaga el Auto-Deploy al hacer Rollback. Se vuelve a prender en **Settings**.
+- En el plan gratis, Render conserva el despliegue anterior 7 días. Después hay que revertir la fusión en GitHub, y para eso `DATABASE_URL` y `TURSO_AUTH_TOKEN` tienen que seguir en Render.
 
 ---
 
@@ -197,8 +141,7 @@ detectar este tipo de error antes de que lo haga Render, un paso más tarde.
 
    | Variable | De dónde sale |
    |---|---|
-   | `DATABASE_URL` | La URL `libsql://...` de `turso db show` (paso 2) |
-   | `TURSO_AUTH_TOKEN` | El token de `turso db tokens create` (paso 2) |
+   | `POSTGRES_URL` | La conexión **Session pooler** de Supabase, con la contraseña puesta (paso 2) |
    | `TRELLO_API_KEY` | La misma API Key de Trello que usas en dev (es a nivel de aplicación, no cambia por ambiente ni por usuario final — ver §5) |
    | `TRELLO_API_SECRET` | Idem |
    | `ENCRYPTION_KEY` | Una clave **nueva y distinta** para cada ambiente — genera cada una con `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` y nunca reutilices la de dev ni la de otro ambiente (ver [ADR-0006](adr/0006-cifrado-del-token-de-trello-en-reposo.md)) |
@@ -207,7 +150,7 @@ detectar este tipo de error antes de que lo haga Render, un paso más tarde.
 
    Si vas a copiar variables de tu `.env` local con la opción "Add from .env"
    de Render: no lo hagas con el archivo tal cual — varios valores difieren por
-   ambiente (`DATABASE_URL`, `TURSO_AUTH_TOKEN`, `ENCRYPTION_KEY`,
+   ambiente (`POSTGRES_URL`, `ENCRYPTION_KEY`,
    `FRONTEND_URL`) y tu `.env` de dev probablemente tiene un `PORT`, que acá no
    debe existir. Es más seguro cargar cada variable a mano siguiendo la tabla
    de arriba.
@@ -300,8 +243,8 @@ UAT/Producción y no en dev.
 
 | Variable | Dev | UAT | Producción |
 |---|---|---|---|
-| `DATABASE_URL` | `file:./prisma/dev.db` | `libsql://...uat...turso.io` | `libsql://...prod...turso.io` |
-| `TURSO_AUTH_TOKEN` | *(vacío)* | token de la base de UAT | token de la base de Producción |
+| `POSTGRES_URL` | la de `.env.example` | Session pooler del proyecto de UAT | Session pooler del proyecto de Producción |
+| `SHADOW_POSTGRES_URL` | la de `.env.example` | (no se define) | (no se define) |
 | `TRELLO_API_KEY` / `TRELLO_API_SECRET` | igual en los 3 ambientes (a nivel app, no por usuario) | | |
 | `ENCRYPTION_KEY` | clave de dev | clave propia de UAT | clave propia de Producción — **las 3 distintas, nunca compartidas** |
 | `FRONTEND_URL` (backend) | `http://localhost:5173` | URL del Static Site de UAT | URL del Static Site de Producción |
@@ -316,7 +259,7 @@ Después de cada deploy a UAT o Producción, antes de darlo por bueno:
 
 - [ ] Abrir la URL del frontend → aparece la pantalla de login (no una pantalla en blanco ni un error de CORS en la consola del navegador).
 - [ ] "Conectar con Trello" → completa el flujo de autorización → vuelve a la app ya logueado (si la pantalla queda "pensando" más de un minuto, revisá primero si es el cold start del free tier — ver §8 — antes de asumir que algo está roto).
-- [ ] La lista de tableros carga (confirma que `DATABASE_URL`/`TURSO_AUTH_TOKEN` están bien y que la migración se aplicó — si la tabla no existe, esto falla con un error 500).
+- [ ] La lista de tableros carga (confirma que el backend llega a Supabase).
 - [ ] Entrar a un tablero → las tarjetas cargan con su tiempo acumulado (probablemente 0 la primera vez).
 - [ ] "Contabilizar" en una tarjeta de prueba → esperar **al menos 60-90 segundos reales** (no unos pocos segundos) → "Detener" → el acumulado sube y aparece el comentario de auditoría en la tarjeta de Trello real. Nota: la duración se redondea al minuto más cercano (una sesión de prueba de pocos segundos redondea a `+00h 00m` — es el comportamiento esperado, no un error; para ver el acumulado subir de forma clara, la sesión de prueba tiene que durar 30 segundos o más).
 - [ ] "Actualizar" con una justificación → el acumulado se reemplaza por el valor indicado (no se suma).
@@ -336,9 +279,10 @@ Después de cada deploy a UAT o Producción, antes de darlo por bueno:
   superarías el pool compartido (2 × 730h > 750h) y Render empezaría a
   suspender servicios hasta el mes siguiente — vale la pena revisarlo en el
   dashboard de Render de vez en cuando si el uso creciera.
-- **Turso (free):** 5GB de almacenamiento, 500M de lecturas de fila y 10M de
-  escrituras de fila por mes — muy por encima de lo que una app de un solo
-  usuario puede generar.
+- **Supabase (free):** 500 MB de base y dos proyectos activos. **Pausa el proyecto
+  tras una semana con poca actividad**; avisa por correo y se reactiva desde su
+  panel con los datos intactos. Mientras está pausado, la app no funciona. No
+  incluye copias de seguridad.
 - Ninguno de los dos pide tarjeta de crédito para el free tier, así que no hay
   riesgo de un cobro sorpresa por quedarte inactivo — en el peor caso, el
   servicio se suspende hasta el próximo ciclo, no te cobra.
@@ -351,7 +295,9 @@ Después de cada deploy a UAT o Producción, antes de darlo por bueno:
 |---|---|
 | `Cannot find module '../generated/prisma/client.js'` en el build de Render | Falta `npx prisma generate` en el Build Command (§3) |
 | `error TS6059: ... is not under 'rootDir'` en el build de Render | El cliente de Prisma se generó fuera de `src/` — ya corregido en `schema.prisma` (el `output` del generador apunta a `src/generated/prisma`, adentro de `rootDir`); si volvés a ver esto es porque alguien cambió esa ruta de vuelta hacia afuera de `src/`. Correr `npm run build` localmente antes de un push lo detecta antes que Render (§3). |
-| `SQLite error: no such table: main.users` (u otra tabla) en los logs del backend | La migración no se aplicó a esa base de Turso, o se aplicó con un SQL desactualizado — reaplicá el `.sql` real del proyecto y verificá las 4 tablas en el dashboard de Turso (§2.1) |
+| El build de Render falla con un mensaje sobre `POSTGRES_URL` | Falta la variable o se copió mal; el mensaje dice qué corregir (§2) |
+| El build falla en `prisma migrate deploy` con `P1000` o `password authentication failed` | La contraseña de `POSTGRES_URL` no es la del proyecto. Se puede generar otra en Supabase, en Database Settings |
+| Todo responde error 500 después de días sin uso | Supabase pausó el proyecto por inactividad: reactívalo desde su panel (§8) |
 | Después de aceptar en Trello ("Allow"), la página muestra **"Not Found"** | Falta la regla de Redirects/Rewrites (`/*` → `/index.html`, Rewrite) en el Static Site del frontend (§4) |
 | Login funciona en dev pero no en UAT/Producción | Falta agregar el dominio a Allowed Origins en Trello (§5) — recordá que esto se configura una vez por dominio, no por usuario |
 | Error de CORS en la consola del navegador | `FRONTEND_URL` del backend no coincide exactamente con la URL real del frontend (con o sin `www`, con o sin `/` final), o todavía tiene el placeholder `localhost` (§3) |

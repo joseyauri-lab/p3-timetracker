@@ -1,6 +1,6 @@
 # ADR-0001: SQLite (vía Prisma + adapter-libsql) como base de datos
 
-- **Estado:** Aceptada
+- **Estado:** Reemplazada por [ADR-0009](0009-postgres-en-supabase.md)
 - **Fecha:** 2026-08-31
 
 ## Contexto

@@ -12,7 +12,7 @@ dist/
 build/
 .vite/
 
-# Base de datos local (SQLite) y artefactos de Prisma
+# Bases SQLite locales de versiones anteriores y artefactos de Prisma
 *.db
 *.db-journal
 *.sqlite

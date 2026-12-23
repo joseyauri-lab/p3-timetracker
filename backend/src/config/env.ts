@@ -14,9 +14,6 @@ export const env = {
   trelloApiKey: process.env.TRELLO_API_KEY ?? "",
   trelloApiSecret: process.env.TRELLO_API_SECRET ?? "",
   encryptionKey: process.env.ENCRYPTION_KEY ?? "",
-  // Solo se usa contra Turso en UAT/producción — ver docs/despliegue.md. En dev
-  // (SQLite local) queda vacío y src/db/prisma.ts lo ignora.
-  tursoAuthToken: process.env.TURSO_AUTH_TOKEN ?? "",
 };
 
 export { required };

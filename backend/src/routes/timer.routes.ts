@@ -1,5 +1,6 @@
 import { Router, type Response } from "express";
 import { prisma } from "../db/prisma.js";
+import { Prisma, type TimeEntry, type WorkItem } from "../generated/prisma/client.js";
 import { HttpError } from "../middleware/errorHandler.js";
 import { requireUser, type AuthLocals } from "../middleware/requireUser.js";
 import {
@@ -10,14 +11,15 @@ import {
 } from "../services/timeService.js";
 import { getCard, getOpenBoards, postAuditComment } from "../services/trelloClient.js";
 import { checkActiveTimer, closeExpiredTimer } from "../services/timerLifecycle.js";
+import { getAccumulated, requireBoard, saveCard } from "../services/workItems.js";
 
 export const timerRouter = Router();
 timerRouter.use(requireUser);
 
 // Confirma con Trello que el usuario es miembro del tablero de la tarjeta, y
-// devuelve el id de la tarjeta. No alcanza con que pueda leerla: las tarjetas
+// devuelve su actividad local. No alcanza con que pueda leerla: las tarjetas
 // de un tablero público las puede leer cualquiera.
-async function requireCardAccess(cardId: unknown, token: string): Promise<string> {
+async function requireCardAccess(cardId: unknown, token: string): Promise<WorkItem> {
   // Solo letras y números: el valor termina dentro de una URL de Trello.
   if (typeof cardId !== "string" || !/^[A-Za-z0-9]+$/.test(cardId)) {
     throw new HttpError(400, "Falta cardId o no es válido");
@@ -26,7 +28,13 @@ async function requireCardAccess(cardId: unknown, token: string): Promise<string
   if (!boards.some((board) => board.id === card.idBoard)) {
     throw new HttpError(403, "No eres miembro del tablero de esta tarjeta");
   }
-  return card.id;
+  return saveCard(card, (await requireBoard(card.idBoard, token)).id);
+}
+
+// Forma en que la API devuelve un registro: con el id de la tarjeta de Trello, no
+// con los ids internos.
+function toResponse({ workItemId: _workItemId, synced, ...entry }: TimeEntry, item: WorkItem) {
+  return { ...entry, cardId: item.externalId, syncedToTrello: synced };
 }
 
 // POST /api/timer/start — arranca el cronómetro server-side para una tarjeta.
@@ -35,36 +43,48 @@ async function requireCardAccess(cardId: unknown, token: string): Promise<string
 timerRouter.post("/timer/start", async (req, res: Response<unknown, AuthLocals>, next) => {
   try {
     const { user, trelloToken: token } = res.locals;
-    const cardId = await requireCardAccess(req.body?.cardId, token);
+    const item = await requireCardAccess(req.body?.cardId, token);
 
     // Si ya hay un cronómetro vigente para esta tarjeta (dos pestañas, doble
     // clic), se devuelve ese en vez de crear uno duplicado.
-    const existing = await checkActiveTimer(cardId, user.id, token);
-    if (existing && !existing.isMine) {
-      throw new HttpError(409, "Otra persona ya está contabilizando tiempo en esta tarjeta");
-    }
-    if (existing) {
-      return res.status(200).json({ id: existing.entryId, startedAt: existing.startedAt, resumed: true });
+    const resume = async () => {
+      const existing = await checkActiveTimer(item.id, user.id, token);
+      if (existing && !existing.isMine) {
+        throw new HttpError(409, "Otra persona ya está contabilizando tiempo en esta tarjeta");
+      }
+      return existing && { id: existing.entryId, startedAt: existing.startedAt, resumed: true };
+    };
+    const existing = await resume();
+    if (existing) return res.status(200).json(existing);
+
+    let entry;
+    try {
+      entry = await prisma.timeEntry.create({
+        data: {
+          workItemId: item.id,
+          userId: user.id,
+          tipo: "contabilizado",
+          startedAt: new Date(),
+          durationMinutes: 0,
+        },
+      });
+    } catch (err) {
+      // Dos órdenes llegaron a la vez y la otra ganó: el índice único de la base
+      // no deja abrir dos cronómetros, así que se retoma el que quedó.
+      const lost = err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002";
+      const winner = lost ? await resume() : null;
+      if (!winner) throw err;
+      return res.status(200).json(winner);
     }
 
-    const entry = await prisma.timeEntry.create({
-      data: {
-        cardId,
-        userId: user.id,
-        tipo: "contabilizado",
-        startedAt: new Date(),
-        durationMinutes: 0,
-      },
-    });
-
-    res.status(201).json(entry);
+    res.status(201).json(toResponse(entry, item));
   } catch (err) {
     next(err);
   }
 });
 
 // POST /api/timer/stop — detiene el cronómetro, calcula la duración final,
-// SUMA esa duración al acumulado local (el cronómetro siempre es incremental)
+// la guarda en el registro (el acumulado es la suma de los registros, así que sube)
 // y postea el comentario de auditoría en Trello. No escribe ningún Custom
 // Field en Trello — se evaluó y se descartó, ver docs/adr/0005-descartar-custom-field-de-trello.md.
 timerRouter.post("/timer/stop", async (req, res: Response<unknown, AuthLocals>, next) => {
@@ -73,8 +93,12 @@ timerRouter.post("/timer/stop", async (req, res: Response<unknown, AuthLocals>, 
     const entryId: unknown = req.body?.entryId;
     if (!Number.isInteger(entryId)) throw new HttpError(400, "Falta entryId o no es válido");
 
-    const entry = await prisma.timeEntry.findUnique({ where: { id: entryId as number } });
-    if (!entry) throw new HttpError(404, "No existe ese registro de tiempo");
+    const found = await prisma.timeEntry.findUnique({
+      where: { id: entryId as number },
+      include: { workItem: true },
+    });
+    if (!found) throw new HttpError(404, "No existe ese registro de tiempo");
+    const { workItem: item, ...entry } = found;
     if (entry.userId !== user.id) {
       throw new HttpError(403, "Solo quien inició el cronómetro puede detenerlo");
     }
@@ -84,16 +108,12 @@ timerRouter.post("/timer/stop", async (req, res: Response<unknown, AuthLocals>, 
     // hubiera consultado la tarjeta (ADR-0004). `expired` le permite a la pantalla
     // explicarlo, también si el cierre automático ocurrió antes de esta orden.
     if (isTimerExpired(entry.startedAt, entry.stoppedAt ?? undefined)) {
-      await closeExpiredTimer(entry.id, entry.cardId, token);
-      const closed = await prisma.timeEntry.findUniqueOrThrow({
-        where: { id: entry.id },
-        include: { card: true },
-      });
-      const { card, ...closedEntry } = closed;
+      await closeExpiredTimer(entry.id, token);
+      const closed = await prisma.timeEntry.findUniqueOrThrow({ where: { id: entry.id } });
       return res.json({
-        ...closedEntry,
-        accumulatedMinutes: card.accumulatedMinutes,
-        expired: closedEntry.durationMinutes === 0,
+        ...toResponse(closed, item),
+        accumulatedMinutes: await getAccumulated(item.id),
+        expired: closed.durationMinutes === 0,
       });
     }
 
@@ -101,50 +121,37 @@ timerRouter.post("/timer/stop", async (req, res: Response<unknown, AuthLocals>, 
     const durationMinutes = calculateDurationMinutes(entry.startedAt, stoppedAt);
 
     // La orden puede llegar repetida (doble clic, dos pestañas, reintento de
-    // red). El filtro `stoppedAt: null` hace que solo la primera cierre el
-    // cronómetro, y la transacción que cerrar y sumar ocurran juntos o ninguno.
-    const { stoppedNow, updated, card } = await prisma.$transaction(async (tx) => {
-      const { count } = await tx.timeEntry.updateMany({
-        where: { id: entry.id, stoppedAt: null },
-        data: { stoppedAt, durationMinutes },
-      });
-      if (count > 0) {
-        await tx.cardCache.update({
-          where: { id: entry.cardId },
-          data: { accumulatedMinutes: { increment: durationMinutes } },
-        });
-      }
-      return {
-        stoppedNow: count > 0,
-        updated: await tx.timeEntry.findUniqueOrThrow({ where: { id: entry.id } }),
-        card: await tx.cardCache.findUniqueOrThrow({ where: { id: entry.cardId } }),
-      };
+    // red). El filtro `stoppedAt: null` hace que solo la primera lo cierre.
+    const { count } = await prisma.timeEntry.updateMany({
+      where: { id: entry.id, stoppedAt: null },
+      data: { stoppedAt, durationMinutes },
     });
+    const updated = await prisma.timeEntry.findUniqueOrThrow({ where: { id: entry.id } });
+    const accumulatedMinutes = await getAccumulated(item.id);
+    const body = { ...toResponse(updated, item), accumulatedMinutes };
 
     // Ya estaba detenido: se responde lo mismo que la primera vez, sin volver a
-    // sumar ni a comentar en Trello.
-    if (!stoppedNow) {
-      return res.json({ ...updated, accumulatedMinutes: card.accumulatedMinutes });
-    }
+    // comentar en Trello.
+    if (count === 0) return res.json(body);
 
     try {
       await postAuditComment(
-        entry.cardId,
+        item.externalId,
         buildAuditCommentText({
           tipo: "contabilizado",
           durationMinutes,
-          accumulatedMinutes: card.accumulatedMinutes,
+          accumulatedMinutes,
         }),
         token,
       );
-      await prisma.timeEntry.update({ where: { id: entry.id }, data: { syncedToTrello: true } });
+      await prisma.timeEntry.update({ where: { id: entry.id }, data: { synced: true } });
     } catch (trelloErr) {
       // No hacemos fallar la request si Trello está caído/con rate limit — el
-      // registro ya quedó guardado localmente (syncedToTrello queda en false).
+      // registro ya quedó guardado localmente (synced queda en false).
       console.error("No se pudo postear el comentario de auditoría en Trello:", trelloErr);
     }
 
-    res.json({ ...updated, accumulatedMinutes: card.accumulatedMinutes });
+    res.json(body);
   } catch (err) {
     next(err);
   }
@@ -170,46 +177,42 @@ timerRouter.post("/time/manual", async (req, res: Response<unknown, AuthLocals>,
       throw new HttpError(400, "totalMinutes debe ser un número mayor o igual a 0");
     }
     assertJustificacionValida(justificacion);
-    const cardId = await requireCardAccess(req.body.cardId, token);
+    const item = await requireCardAccess(req.body.cardId, token);
 
-    // En una transacción para que el delta del historial siempre corresponda al
-    // acumulado que de verdad se reemplazó.
-    const { delta, entry, card } = await prisma.$transaction(async (tx) => {
-      const cardBefore = await tx.cardCache.findUniqueOrThrow({ where: { id: cardId } });
-      const delta = totalMinutes - cardBefore.accumulatedMinutes;
+    // La fila de la actividad queda bloqueada hasta terminar: dos correcciones
+    // simultáneas calcularían su diferencia sobre el mismo total y se sumarían.
+    const { delta, entry } = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM work_items WHERE id = ${item.id} FOR UPDATE`;
+      const delta = totalMinutes - (await getAccumulated(item.id, tx));
       const entry = await tx.timeEntry.create({
         data: {
-          cardId,
+          workItemId: item.id,
           userId: user.id,
           tipo: "actualizacion",
           durationMinutes: delta,
           justificacion,
         },
       });
-      const card = await tx.cardCache.update({
-        where: { id: cardId },
-        data: { accumulatedMinutes: totalMinutes }, // reemplazo total, no incremento
-      });
-      return { delta, entry, card };
+      return { delta, entry };
     });
 
     try {
       await postAuditComment(
-        cardId,
+        item.externalId,
         buildAuditCommentText({
           tipo: "actualizacion",
           durationMinutes: delta,
-          accumulatedMinutes: card.accumulatedMinutes,
+          accumulatedMinutes: totalMinutes,
           justificacion,
         }),
         token,
       );
-      await prisma.timeEntry.update({ where: { id: entry.id }, data: { syncedToTrello: true } });
+      await prisma.timeEntry.update({ where: { id: entry.id }, data: { synced: true } });
     } catch (trelloErr) {
       console.error("No se pudo postear el comentario de auditoría en Trello:", trelloErr);
     }
 
-    res.status(201).json({ ...entry, accumulatedMinutes: card.accumulatedMinutes });
+    res.status(201).json({ ...toResponse(entry, item), accumulatedMinutes: totalMinutes });
   } catch (err) {
     next(err);
   }

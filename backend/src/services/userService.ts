@@ -1,8 +1,9 @@
 import crypto from "node:crypto";
 import { prisma } from "../db/prisma.js";
+import { Prisma } from "../generated/prisma/client.js";
 import { HttpError } from "../middleware/errorHandler.js";
 import { encrypt } from "./cryptoService.js";
-import { getMe, TrelloError } from "./trelloClient.js";
+import { getMe, TrelloError, type TrelloMember } from "./trelloClient.js";
 
 export interface AuthenticatedUser {
   id: number;
@@ -38,20 +39,39 @@ export async function verifyTrelloToken(token: string): Promise<AuthenticatedUse
   // en texto plano en la base de datos. El valor que sigue circulando por
   // la app en cada request (header x-trello-token) es siempre el original
   // sin cifrar; lo cifrado es solo lo que queda en reposo en la tabla.
-  const trelloToken = encrypt(token);
-  const row = await prisma.user.upsert({
-    where: { trelloMemberId: member.id },
-    update: { trelloToken, trelloUsername: member.username },
-    create: { trelloMemberId: member.id, trelloUsername: member.username, trelloToken },
-  });
+  const userId = await saveConnection(member, encrypt(token));
 
   const now = Date.now();
   for (const [key, entry] of verified) {
     if (now - entry.verifiedAt > STALE_MS) verified.delete(key);
   }
-  const user = { id: row.id, username: row.trelloUsername };
+  const user = { id: userId, username: member.username };
   verified.set(hashToken(token), { user, verifiedAt: now });
   return user;
+}
+
+// Actualiza la cuenta de Trello o, la primera vez, crea también a la persona.
+// Devuelve el id de la persona.
+async function saveConnection(member: TrelloMember, accessToken: string): Promise<number> {
+  const account = { provider: "trello" as const, externalAccountId: member.id };
+  const data = { username: member.username, accessToken };
+  const save = () =>
+    prisma.connection.upsert({
+      where: { provider_externalAccountId: account },
+      update: data,
+      create: { ...account, ...data, user: { create: { displayName: member.fullName || member.username } } },
+    });
+
+  try {
+    return (await save()).userId;
+  } catch (err) {
+    // Dos requests simultáneas de alguien nuevo intentan crearlo a la vez y una
+    // pierde. Al repetir, la cuenta ya existe y solo se actualiza.
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+      return (await save()).userId;
+    }
+    throw err;
+  }
 }
 
 // Igual que verifyTrelloToken, pero reutilizando una verificación reciente.

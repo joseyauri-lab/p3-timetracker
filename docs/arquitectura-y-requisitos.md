@@ -48,16 +48,16 @@ Todo el stack es open source / capa gratuita, sin licencias que pagar. Es un pro
 | Frontend | React + Vite + TypeScript | MIT (gratis) | SPA liviana, buen manejo de estado para un cronómetro en vivo y un modal de bloqueo |
 | Estilos | Tailwind CSS | MIT (gratis) | Prototipa rápido sin diseñar un sistema de componentes desde cero |
 | Backend | Node.js (LTS) + Express + TypeScript | MIT (gratis) | Mismo lenguaje que el frontend (TypeScript de punta a punta); simple de mantener para un backend chico |
-| ORM | Prisma | Apache 2.0 (gratis) | Migraciones y modelo de datos tipado; migrar de SQLite a Postgres después es trivial si algún día hace falta |
-| Base de datos | SQLite (archivo local) | Public domain (gratis) | Cero infraestructura, cero servidor de BD que mantener — perfecto para un solo usuario. Un archivo `.db` es todo el "servidor" |
+| ORM | Prisma | Apache 2.0 (gratis) | Migraciones y modelo de datos tipado |
+| Base de datos | Postgres (Supabase) | PostgreSQL License (gratis) | Uso en equipo, restricciones en la base y consultas para reportes, sin administrar un servidor — ver [ADR-0009](adr/0009-postgres-en-supabase.md) |
 | Integración | Trello REST API (HTTP directo, sin SDK) | Gratis para uso personal/desarrollo | No hace falta librería adicional, solo `fetch`/`axios` |
 | Autenticación | Trello OAuth (flujo de token) | Gratis | Ver §7.1 |
 
 **Nota sobre costo "peor caso":** si en algún momento decides desplegarlo en la nube en vez de correrlo localmente (por ejemplo para mostrarlo como demo en vivo de portafolio), hay capas gratuitas suficientes para esta escala:
 
 - Frontend estático → Vercel o Netlify (free tier).
-- Backend + SQLite → Render o Fly.io (free tier; con la limitación de que el servicio puede "dormir" tras inactividad, aceptable para una demo de portafolio).
-- Si eventualmente migras a Postgres administrado: Neon o Supabase tienen free tier permanente.
+- Backend → Render o Fly.io (free tier; con la limitación de que el servicio puede "dormir" tras inactividad, aceptable para una demo de portafolio).
+- Base de datos → Supabase (free tier).
 
 Ninguna de estas piezas es necesaria para v1 — se listan solo como plan B con costo $0 igual, por si se necesita una URL pública.
 
@@ -94,7 +94,7 @@ flowchart TB
 
     subgraph Servidor
         API["Backend<br/>Node.js + Express + TypeScript<br/>(API REST propia)"]
-        DB[("Base de datos<br/>SQLite (dev) / Turso (prod)<br/>vía Prisma")]
+        DB[("Base de datos<br/>Postgres (Supabase)<br/>vía Prisma")]
     end
 
     TrelloAPI["Trello REST API<br/>(sistema externo)"]
@@ -108,50 +108,21 @@ flowchart TB
 
 ---
 
-## 5. Modelo de datos (v1, SQLite vía Prisma)
+## 5. Modelo de datos (Postgres vía Prisma)
 
-```sql
-CREATE TABLE users (
-  id                INTEGER PRIMARY KEY AUTOINCREMENT,
-  trello_member_id  TEXT UNIQUE NOT NULL,
-  trello_username   TEXT NOT NULL,
-  trello_token      TEXT NOT NULL,        -- cifrado en reposo, ver §8
-  created_at        DATETIME DEFAULT CURRENT_TIMESTAMP
-);
+La definición exacta está en [`schema.prisma`](../backend/prisma/schema.prisma) y en las [migraciones](../backend/prisma/migrations/). Las tablas no dependen de Trello, para que Jira use las mismas ([ADR-0009](adr/0009-postgres-en-supabase.md)).
 
-CREATE TABLE boards_cache (
-  id                  TEXT PRIMARY KEY,   -- id de tablero en Trello
-  name                TEXT NOT NULL,
-  custom_field_id     TEXT,               -- sin uso — se dejó tal cual tras descartar el Custom Field, ver ADR-0005
-  completed           BOOLEAN DEFAULT 0,  -- marcado en Fase 2
-  last_synced_at      DATETIME
-);
+| Tabla | Guarda | Regla importante |
+|---|---|---|
+| `users` | La persona | No depende de Trello ni de Jira |
+| `connections` | Su cuenta en Trello o Jira, con el token cifrado (§8) | Una cuenta externa es de una sola persona |
+| `boards` | Copia de los tableros vistos | Única por proveedor, sitio e id externo |
+| `work_items` | Copia de las tarjetas o actividades vistas | Única por proveedor, sitio e id externo |
+| `time_entries` | Cada cronómetro (`contabilizado`) y cada corrección (`actualizacion`) | Un solo cronómetro abierto por persona y actividad; justificación obligatoria en las correcciones |
 
-CREATE TABLE cards_cache (
-  id                    TEXT PRIMARY KEY, -- id de tarjeta en Trello
-  board_id              TEXT NOT NULL REFERENCES boards_cache(id),
-  name                  TEXT NOT NULL,
-  list_name             TEXT,
-  closed                BOOLEAN DEFAULT 0, -- espejo directo del atributo nativo `closed` de Trello
-  accumulated_minutes   INTEGER DEFAULT 0,
-  last_synced_at        DATETIME
-);
+El tiempo acumulado de una tarjeta es la suma de `duration_minutes` de sus registros; no se guarda aparte.
 
-CREATE TABLE time_entries (
-  id                  INTEGER PRIMARY KEY AUTOINCREMENT,
-  card_id             TEXT NOT NULL REFERENCES cards_cache(id),
-  user_id             INTEGER NOT NULL REFERENCES users(id),
-  tipo                TEXT CHECK(tipo IN ('contabilizado','actualizacion')) NOT NULL,
-  started_at          DATETIME,           -- solo aplica a 'contabilizado'
-  stopped_at          DATETIME,
-  duration_minutes    INTEGER NOT NULL,
-  justificacion       TEXT,               -- obligatoria si tipo = 'actualizacion'
-  synced_to_trello    BOOLEAN DEFAULT 0,
-  created_at          DATETIME DEFAULT CURRENT_TIMESTAMP
-);
-```
-
-`time_entries` es también la fuente para Fase 2: cuando se marca un tablero como completado, se copian sus filas hacia la BD repositorio (misma estructura, otro archivo SQLite o, si más adelante hay multiusuario, Postgres).
+El esquema `historico` conserva las horas anteriores a Supabase; la app no lo lee (ver [historico.md](historico.md)).
 
 ---
 
@@ -162,7 +133,7 @@ CREATE TABLE time_entries (
 3. Backend llama `GET /1/members/me/boards?filter=open` → se listan los tableros abiertos de esa cuenta.
 4. Usuario elige un tablero → backend trae sus tarjetas.
 5. Backend trae las tarjetas del tablero con `GET /1/boards/{id}/cards?filter=open` (Trello ya filtra `closed:false` del lado del servidor, sin lógica adicional que mantener).
-6. Usuario selecciona una tarjeta → pantalla muestra el acumulado (`accumulated_minutes`, fuente de verdad local — ver [ADR-0002](adr/0002-cache-local-y-sync-no-bloqueante-con-trello.md)) y los dos botones. Si la tarjeta tiene un cronómetro corriendo (propio o de otra sesión/pestaña), la pantalla lo retoma en vez de ofrecer "Contabilizar" de nuevo (ver [ADR-0004](adr/0004-limite-12h-cronometros-abandonados.md)).
+6. Usuario selecciona una tarjeta → pantalla muestra el acumulado (la suma de sus registros, fuente de verdad local — ver [ADR-0002](adr/0002-cache-local-y-sync-no-bloqueante-con-trello.md)) y los dos botones. Si la tarjeta tiene un cronómetro corriendo (propio o de otra sesión/pestaña), la pantalla lo retoma en vez de ofrecer "Contabilizar" de nuevo (ver [ADR-0004](adr/0004-limite-12h-cronometros-abandonados.md)).
 7. **Contabilizar:** `POST /timer/start` (guarda `started_at`) → UI entra en modo bloqueado, mostrando el cronómetro corriendo → `POST /timer/stop` calcula duración, crea `time_entries` (tipo `contabilizado`), reemplaza el acumulado local y postea el comentario de auditoría en Trello, libera la UI. **No se escribe ningún Custom Field** (ver [ADR-0005](adr/0005-descartar-custom-field-de-trello.md)).
 8. **Actualizar:** formulario pide minutos y justificación (campo obligatorio, no se puede enviar vacío) → `POST /time/manual` crea `time_entries` (tipo `actualizacion`), reemplaza el acumulado local (ver [ADR-0003](adr/0003-actualizacion-manual-reemplaza-no-suma.md)) y postea el comentario con la justificación en Trello.
 
@@ -294,4 +265,4 @@ Nada de esto cambia el stack ni el alcance funcional ya definidos — es la capa
 
 1. Generar la API Key/Secret de Trello y el tablero de prueba.
 2. Inicializar el repositorio Git con `.gitignore`, `LICENSE` y el README base (§13) antes del primer código funcional.
-3. Hacer el scaffolding inicial (`backend/` con Express+Prisma+SQLite, `frontend/` con Vite+React+TS), con ESLint/Prettier configurados desde el primer commit de código.
+3. Hacer el scaffolding inicial (`backend/` con Express+Prisma+Postgres, `frontend/` con Vite+React+TS), con ESLint/Prettier configurados desde el primer commit de código.
