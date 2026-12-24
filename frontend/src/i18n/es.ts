@@ -12,11 +12,13 @@ export const es: Messages = {
     title: "¿Dónde llevas tus tareas?",
     intro: "Conecta Trello o Jira y registra tu tiempo en los tableros que ya usas.",
     trelloNote: "El tiempo se agrega como comentario en la tarjeta",
+    continueAs: (account) => `Continuar como ${account}`,
+    otherAccount: "Usar otra cuenta de Trello",
     trelloOpening: "Abriendo Trello…",
     jiraNote: "El tiempo se agrega al registro de trabajo de la tarea",
     comingSoon: "Próximamente",
     signInNote:
-      "Inicias sesión en la página de Trello. Solo ves los tableros que tu cuenta puede abrir.",
+      "Inicias sesión en la página de Trello, con la cuenta que esté abierta ahí. Para usar otra, cambia primero de cuenta en Trello. Solo ves los tableros que tu cuenta puede abrir.",
   },
   callback: {
     connecting: "Conectando con Trello…",

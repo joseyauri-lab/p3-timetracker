@@ -13,11 +13,13 @@ export const fr: Messages = {
     intro:
       "Connectez Trello ou Jira et suivez votre temps sur les tableaux que vous utilisez déjà.",
     trelloNote: "Le temps est ajouté en commentaire sur la carte",
+    continueAs: (account) => `Continuer avec ${account}`,
+    otherAccount: "Utiliser un autre compte Trello",
     trelloOpening: "Ouverture de Trello…",
     jiraNote: "Le temps est ajouté au journal de travail de la tâche",
     comingSoon: "Bientôt disponible",
     signInNote:
-      "La connexion se fait sur la page de Trello. Vous ne voyez que les tableaux accessibles avec votre compte.",
+      "La connexion se fait sur la page de Trello, avec le compte qui y est ouvert. Pour en utiliser un autre, changez d’abord de compte dans Trello. Vous ne voyez que les tableaux accessibles avec votre compte.",
   },
   callback: {
     connecting: "Connexion à Trello…",

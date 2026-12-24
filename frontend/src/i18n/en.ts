@@ -12,10 +12,13 @@ export const en = {
     title: "Where do you keep your tasks?",
     intro: "Connect Trello or Jira and track time on the boards you already use.",
     trelloNote: "Time is added to the card as a comment",
+    continueAs: (account: string) => `Continue as ${account}`,
+    otherAccount: "Use another Trello account",
     trelloOpening: "Opening Trello…",
     jiraNote: "Time is added to the task’s work log",
     comingSoon: "Coming soon",
-    signInNote: "You sign in on Trello’s own page. You only see the boards your account can open.",
+    signInNote:
+      "You sign in on Trello’s own page, with the account that is open there. To use a different one, switch accounts in Trello first. You only see the boards your account can open.",
   },
   callback: {
     connecting: "Connecting to Trello…",

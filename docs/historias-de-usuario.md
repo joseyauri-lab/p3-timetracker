@@ -16,7 +16,8 @@ Formato: `Como <rol>, quiero <acción>, para <beneficio>` + criterios de aceptac
 - Al elegir Trello, soy redirigido a la pantalla oficial de autorización de Trello.
 - Si apruebo el acceso, vuelvo a la app ya con sesión iniciada, sin pasos adicionales.
 - Cada usuario autoriza con su propia cuenta — nadie necesita pedir o generar un token manualmente (ver `docs/adr/` para el porqué del flujo elegido).
-- Si mi sesión sigue abierta, al elegir Trello entro directo a mis tableros.
+- Si mi sesión sigue abierta, la primera pantalla dice con qué cuenta, y puedo continuar con ella o usar otra.
+- Todas las pantallas muestran con qué usuario de Trello estoy conectado.
 - Mi token de Trello no queda en el navegador; se guarda cifrado en el servidor, nunca en texto plano (ver ADR-0006).
 
 ### HU-10 — Usar la app en mi idioma

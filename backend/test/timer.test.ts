@@ -189,6 +189,19 @@ test("entrar con otra cuenta en el mismo navegador anula la sesión anterior", a
   assert.equal((await call("GET", "/auth/session", anaCookie)).status, 401);
 });
 
+test("cada navegador recibe solo la cuenta y los tableros de su propia sesión", async () => {
+  const [forAna, forExterno] = await Promise.all(
+    [anaCookie, externoCookie].map(async (cookie) => ({
+      session: (await call("GET", "/auth/session", cookie)).body,
+      boards: (await call("GET", "/boards", cookie)).body.map((b: { name: string }) => b.name),
+    })),
+  );
+  assert.deepEqual(forAna!.session.accounts, [{ provider: "trello", username: "ana" }]);
+  assert.deepEqual(forAna!.boards, ["board1"]);
+  assert.deepEqual(forExterno!.session.accounts, [{ provider: "trello", username: "externo" }]);
+  assert.deepEqual(forExterno!.boards, ["board2"]);
+});
+
 test("la sesión vence, y se alarga con el uso", async () => {
   const DAY = 24 * 60 * 60 * 1000;
   const setExpiry = (ms: number) =>

@@ -90,6 +90,18 @@ components:
           type: string
         language:
           $ref: "#/components/schemas/Language"
+        accounts:
+          type: array
+          description: Cuentas conectadas. Solo en `GET /auth/session`
+          items:
+            type: object
+            properties:
+              provider:
+                type: string
+                enum: [trello, jira]
+              username:
+                type: string
+            required: [provider, username]
       required: [displayName, language]
 
     Assignees:
