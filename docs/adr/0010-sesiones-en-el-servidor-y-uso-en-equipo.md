@@ -11,7 +11,7 @@
 
 ## Decisión
 
-**Sesión.** El token llega al servidor una vez, al entrar, y se queda ahí cifrado ([ADR-0006](0006-cifrado-del-token-de-trello-en-reposo.md)). El navegador recibe una cookie con un valor al azar, `HttpOnly`, `Secure` y `SameSite=Strict`. La tabla `sessions` guarda solo su hash. La sesión vence tras 30 días sin uso, y al cerrarla se borra en el servidor. Si la persona revoca el acceso en Trello, la sesión termina.
+**Sesión.** El token llega al servidor una vez, al entrar, y se queda ahí cifrado ([ADR-0006](0006-cifrado-del-token-de-trello-en-reposo.md)). El navegador recibe una cookie con un valor al azar, `HttpOnly`, `Secure` y `SameSite=Strict`. La tabla `sessions` guarda solo su hash. La sesión vence tras 30 días sin uso (desde [ADR-0012](0012-elegir-la-cuenta-en-cada-entrada.md), 12 horas o al cerrar el navegador), y al cerrarla se borra en el servidor. Si la persona revoca el acceso en Trello, la sesión termina.
 
 **Un solo dominio.** El frontend y el backend están en subdominios distintos de `onrender.com`, que los navegadores tratan como sitios ajenos, y varios rechazarían la cookie. Una regla `/api/*` en el frontend de Render lleva esas rutas al backend, y el proxy de Vite hace lo mismo en desarrollo. Con eso CORS sobra y se quitó. Las respuestas de `/api` llevan `Cache-Control: no-store`, para que la red de distribución del frontend no guarde datos de una persona.
 

@@ -145,6 +145,7 @@ test("la cookie de sesión no la puede leer la página, y el token de Trello nun
   assert.match(cookie, /HttpOnly/);
   assert.match(cookie, /Secure/);
   assert.match(cookie, /SameSite=Strict/);
+  assert.doesNotMatch(cookie, /Expires|Max-Age/i); // se borra al cerrar el navegador
   assert.doesNotMatch(cookie + JSON.stringify(res.body), /token-ana/);
   assert.equal(res.headers.get("cache-control"), "no-store");
 
@@ -189,18 +190,33 @@ test("entrar con otra cuenta en el mismo navegador anula la sesión anterior", a
   assert.equal((await call("GET", "/auth/session", anaCookie)).status, 401);
 });
 
-test("la sesión vence, y se alarga con el uso", async () => {
-  const DAY = 24 * 60 * 60 * 1000;
+test("cada navegador recibe solo la cuenta y los tableros de su propia sesión", async () => {
+  const [forAna, forExterno] = await Promise.all(
+    [anaCookie, externoCookie].map(async (cookie) => ({
+      session: (await call("GET", "/auth/session", cookie)).body,
+      boards: (await call("GET", "/boards", cookie)).body.map((b: { name: string }) => b.name),
+    })),
+  );
+  assert.deepEqual(forAna!.session.accounts, [{ provider: "trello", username: "ana" }]);
+  assert.deepEqual(forAna!.boards, ["board1"]);
+  assert.deepEqual(forExterno!.session.accounts, [{ provider: "trello", username: "externo" }]);
+  assert.deepEqual(forExterno!.boards, ["board2"]);
+});
+
+test("la sesión vence tras 12 horas sin uso, y se alarga al usarla", async () => {
+  const HOUR = 60 * 60 * 1000;
   const setExpiry = (ms: number) =>
     prisma.session.updateMany({ where: { userId: ana }, data: { expiresAt: new Date(Date.now() + ms) } });
+  const hoursLeft = async () =>
+    ((await prisma.session.findFirstOrThrow({ where: { userId: ana } })).expiresAt.getTime() - Date.now()) / HOUR;
 
-  const fresh = await call("GET", "/auth/session", anaCookie);
-  assert.deepEqual(fresh.setCookie, []); // recién abierta: no hace falta alargarla
+  await prisma.session.deleteMany({ where: { userId: ana } });
+  anaCookie = await signIn("token-ana");
+  assert.ok((await hoursLeft()) <= 12);
 
-  await setExpiry(5 * DAY);
-  const renewed = await call("GET", "/auth/session", anaCookie);
-  assert.equal(renewed.setCookie.length, 1);
-  assert.equal(renewed.setCookie[0]!.split(";")[0], anaCookie);
+  await setExpiry(2 * HOUR);
+  assert.equal((await call("GET", "/auth/session", anaCookie)).status, 200);
+  assert.ok((await hoursLeft()) > 11.9);
 
   await setExpiry(-1000);
   assert.equal((await call("GET", "/auth/session", anaCookie)).status, 401);

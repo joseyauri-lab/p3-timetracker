@@ -1,22 +1,22 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 import { Header } from "../components/Header";
-import { clearPickedLanguage, pickedLanguage, useI18n } from "../i18n";
-import { ApiError, apiFetch, errorText } from "../lib/api";
+import { useI18n } from "../i18n";
+import { apiFetch, errorText } from "../lib/api";
 
 const cardStyle =
   "flex w-full items-center justify-between gap-5 rounded-[14px] border border-line-strong px-7 py-6.5 text-left";
 
-// Primera pantalla: con qué aplicación conectarse. Quien ya tiene una sesión abierta entra
-// directo a sus tableros. Si no, el flujo de Trello es (ver
-// docs/arquitectura-y-requisitos.md §7.1):
+// Primera pantalla: con qué aplicación conectarse. Pasa siempre por Trello, aunque haya una
+// sesión abierta en este navegador, para que la persona elija con qué cuenta entrar (ver
+// ADR-0012). El flujo es (ver docs/arquitectura-y-requisitos.md §7.1):
 // 1) pedimos al backend la URL de autorización de Trello
 // 2) redirigimos el navegador completo a esa URL (Trello, no nuestra app)
 // 3) Trello nos devuelve a /auth/callback con el token en el fragmento de la URL
 //    (#token=...) — eso lo procesa AuthCallback.tsx
 export function Connect() {
   const { t } = useI18n();
-  const navigate = useNavigate();
+  const signedOut = useLocation().state === "signedOut";
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState<unknown>(null);
 
@@ -24,25 +24,6 @@ export function Connect() {
     setOpening(true);
     setError(null);
     try {
-      const signedIn = await apiFetch("/api/auth/session").then(
-        () => true,
-        (err) => {
-          if (err instanceof ApiError && err.code === "session_ended") return false;
-          throw err;
-        },
-      );
-      if (signedIn) {
-        const language = pickedLanguage();
-        if (language) {
-          await apiFetch("/api/auth/language", {
-            method: "PUT",
-            body: JSON.stringify({ language }),
-          });
-          clearPickedLanguage();
-        }
-        return void navigate("/boards");
-      }
-
       // Valor aleatorio de un solo uso para protegerse de "login CSRF" — ver
       // el comentario en backend/src/routes/auth.routes.ts y ADR-0007.
       // AuthCallback.tsx lo compara contra este mismo valor al volver de Trello.
@@ -70,6 +51,22 @@ export function Connect() {
           <p className="max-w-[30em] text-lg text-pretty text-ink-soft">{t.connect.intro}</p>
         </div>
         <div className="flex min-w-0 flex-[1_1_380px] flex-col gap-4">
+          {signedOut && (
+            <p
+              role="status"
+              className="rounded-xl bg-primary-tint px-5 py-4 text-pretty text-primary-dark"
+            >
+              {t.connect.signedOut}{" "}
+              <a
+                href="https://trello.com"
+                target="_blank"
+                rel="noreferrer"
+                className="link font-semibold"
+              >
+                {t.connect.openTrello}
+              </a>
+            </p>
+          )}
           <button
             type="button"
             onClick={openTrello}

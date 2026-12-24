@@ -51,8 +51,11 @@ authRouter.post("/trello/session", async (req, res) => {
 
 // Dice si hay una sesión vigente, y de quién.
 authRouter.get("/session", requireSession, (_req, res: Response<unknown, AuthLocals>) => {
-  const { displayName, language } = res.locals.user;
-  res.json({ displayName, language });
+  const { displayName, language, connections } = res.locals.user;
+  // El usuario de cada cuenta, y no solo el nombre: alguien con dos cuentas de Trello suele
+  // llamarse igual en ambas.
+  const accounts = connections.map(({ provider, username }) => ({ provider, username }));
+  res.json({ displayName, language, accounts });
 });
 
 // Idioma de la persona: el de la app y el de los comentarios que deja al registrar tiempo.

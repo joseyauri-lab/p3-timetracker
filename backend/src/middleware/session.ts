@@ -11,7 +11,7 @@ export interface AuthLocals {
 // deben usar SIEMPRE res.locals.user, nunca un userId del body: eso lo puede
 // escribir cualquiera (ver ADR-0008).
 export async function loadSession(req: Request, res: Response, next: NextFunction): Promise<void> {
-  const user = await findSessionUser(req, res);
+  const user = await findSessionUser(req);
   if (user) res.locals.user = user;
   next();
 }

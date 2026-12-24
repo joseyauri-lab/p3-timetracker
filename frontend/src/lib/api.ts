@@ -1,3 +1,4 @@
+import type { Language } from "../i18n";
 import type { Messages } from "../i18n/en";
 
 export type ErrorCode = keyof Messages["errors"];
@@ -46,6 +47,23 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
 
   return res.json() as Promise<T>;
 }
+
+export interface Session {
+  displayName: string;
+  language: Language;
+  accounts: { provider: string; username: string }[];
+}
+
+// La sesión abierta en este navegador, o null si no hay ninguna.
+export function fetchSession(): Promise<Session | null> {
+  return apiFetch<Session>("/api/auth/session").catch((err) => {
+    if (err instanceof ApiError && err.code === "session_ended") return null;
+    throw err;
+  });
+}
+
+export const trelloUsername = (session: Session) =>
+  session.accounts.find(({ provider }) => provider === "trello")?.username;
 
 export interface Person {
   name: string;

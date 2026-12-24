@@ -62,7 +62,7 @@ components:
       type: apiKey
       in: cookie
       name: p3tt_session
-      description: Cookie HttpOnly. Vence tras 30 días sin uso.
+      description: Cookie HttpOnly. Termina al cerrar el navegador o tras 12 horas sin uso.
 
   schemas:
     Error:
@@ -90,6 +90,18 @@ components:
           type: string
         language:
           $ref: "#/components/schemas/Language"
+        accounts:
+          type: array
+          description: Cuentas conectadas. Solo en `GET /auth/session`
+          items:
+            type: object
+            properties:
+              provider:
+                type: string
+                enum: [trello, jira]
+              username:
+                type: string
+            required: [provider, username]
       required: [displayName, language]
 
     Assignees:

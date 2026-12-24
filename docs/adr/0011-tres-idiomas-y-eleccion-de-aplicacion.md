@@ -18,7 +18,7 @@
 
 **Comentarios en Trello.** Salen en el idioma de quien registró el tiempo, también cuando el cierre automático lo provoca otra persona.
 
-**Primera pantalla.** Pregunta dónde están las tareas: Trello o Jira. Jira aparece como «próximamente» hasta que exista la conexión. Quien ya tiene la sesión abierta entra directo.
+**Primera pantalla.** Pregunta dónde están las tareas: Trello o Jira. Jira aparece como «próximamente» hasta que exista la conexión. Cómo se elige la cuenta está en [ADR-0012](0012-elegir-la-cuenta-en-cada-entrada.md).
 
 **Historial.** El detalle de una tarea muestra los registros propios. Los mockups mostraban también los de las demás personas, pero quién puede ver esas horas sigue por decidir ([ADR-0010](0010-sesiones-en-el-servidor-y-uso-en-equipo.md)).
 

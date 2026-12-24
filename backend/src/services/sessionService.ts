@@ -6,10 +6,10 @@ import { prisma } from "../db/prisma.js";
 // Sesiones guardadas en el servidor (ver ADR-0010). El navegador solo tiene una
 // cookie con un valor al azar, que el JavaScript de la página no puede leer.
 const COOKIE = "p3tt_session";
-const DAY_MS = 24 * 60 * 60 * 1000;
-const SESSION_DAYS = 30; // sin usar la app; cada día de uso vuelve a contar
+const HOUR_MS = 60 * 60 * 1000;
+const SESSION_HOURS = 12; // sin usar la app; al usarla vuelve a contar
 
-const newExpiry = () => new Date(Date.now() + SESSION_DAYS * DAY_MS);
+const newExpiry = () => new Date(Date.now() + SESSION_HOURS * HOUR_MS);
 const hash = (id: string) => crypto.createHash("sha256").update(id).digest("hex");
 
 const cookieOptions = {
@@ -22,10 +22,6 @@ const cookieOptions = {
   path: "/",
 } as const;
 
-function setCookie(res: Response, id: string, expires: Date) {
-  res.cookie(COOKIE, id, { ...cookieOptions, expires });
-}
-
 function readCookie(req: Request): string | undefined {
   return req.headers.cookie?.match(/(?:^|;\s*)p3tt_session=([\w-]{43})(?:;|$)/)?.[1];
 }
@@ -35,13 +31,13 @@ export async function startSession(req: Request, res: Response, userId: number):
   await endSession(req, res); // la que hubiera en este navegador, quizás de otra persona
 
   const id = crypto.randomBytes(32).toString("base64url");
-  const expiresAt = newExpiry();
-  await prisma.session.create({ data: { idHash: hash(id), userId, expiresAt } });
-  setCookie(res, id, expiresAt);
+  await prisma.session.create({ data: { idHash: hash(id), userId, expiresAt: newExpiry() } });
+  // Sin fecha de vencimiento: el navegador la borra al cerrarse (ver ADR-0012).
+  res.cookie(COOKIE, id, cookieOptions);
 }
 
 // La persona de esta sesión, con sus cuentas conectadas, o null si no hay sesión vigente.
-export async function findSessionUser(req: Request, res: Response) {
+export async function findSessionUser(req: Request) {
   const id = readCookie(req);
   if (!id) return null;
   const session = await prisma.session.findUnique({
@@ -50,11 +46,9 @@ export async function findSessionUser(req: Request, res: Response) {
   });
   if (!session || session.expiresAt <= new Date()) return null;
 
-  // Como mucho una vez al día, para no escribir en la base en cada request.
-  if (session.expiresAt.getTime() - Date.now() < (SESSION_DAYS - 1) * DAY_MS) {
-    const expiresAt = newExpiry();
-    await prisma.session.updateMany({ where: { idHash: session.idHash }, data: { expiresAt } });
-    setCookie(res, id, expiresAt);
+  // Como mucho una vez por hora, para no escribir en la base en cada request.
+  if (session.expiresAt.getTime() - Date.now() < (SESSION_HOURS - 1) * HOUR_MS) {
+    await prisma.session.updateMany({ where: { idHash: session.idHash }, data: { expiresAt: newExpiry() } });
   }
   return session.user;
 }
