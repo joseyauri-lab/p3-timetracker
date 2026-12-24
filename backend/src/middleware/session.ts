@@ -17,6 +17,6 @@ export async function loadSession(req: Request, res: Response, next: NextFunctio
 }
 
 export function requireSession(_req: Request, res: Response, next: NextFunction): void {
-  if (!res.locals.user) throw new HttpError(401, "Tu sesión terminó. Vuelve a conectarte.");
+  if (!res.locals.user) throw new HttpError(401, "session_ended");
   next();
 }

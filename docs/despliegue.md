@@ -258,12 +258,12 @@ UAT/Producción y no en dev.
 
 Después de cada deploy a UAT o Producción, antes de darlo por bueno:
 
-- [ ] Abrir la URL del frontend → aparece la pantalla de login (no una pantalla en blanco).
-- [ ] "Conectar con Trello" → completa el flujo de autorización → vuelve a la app ya logueado (si la pantalla queda "pensando" más de un minuto, revisá primero si es el cold start del free tier — ver §8 — antes de asumir que algo está roto).
+- [ ] Abrir la URL del frontend → aparece la pregunta "Where do you keep your tasks?", con Trello y Jira. EN, FR y ES cambian todos los textos.
+- [ ] Elegir Trello → completa el flujo de autorización → vuelve a la app ya logueado (si la pantalla queda "pensando" más de un minuto, revisá primero si es el cold start del free tier — ver §8 — antes de asumir que algo está roto).
 - [ ] La lista de tableros carga (confirma que el backend llega a Supabase).
 - [ ] Entrar a un tablero → las tarjetas cargan con su tiempo acumulado (probablemente 0 la primera vez).
-- [ ] "Contabilizar" en una tarjeta de prueba → esperar **al menos 60-90 segundos reales** (no unos pocos segundos) → "Detener" → el acumulado sube y aparece el comentario de auditoría en la tarjeta de Trello real. Nota: la duración se redondea al minuto más cercano (una sesión de prueba de pocos segundos redondea a `+00h 00m` — es el comportamiento esperado, no un error; para ver el acumulado subir de forma clara, la sesión de prueba tiene que durar 30 segundos o más).
-- [ ] "Actualizar" con una justificación → "Tu tiempo" se reemplaza por el valor indicado (no se suma), y el de otras personas no cambia.
+- [ ] "Iniciar cronómetro" en una tarjeta de prueba → esperar **al menos 60-90 segundos reales** (no unos pocos segundos) → "Detener y guardar" → el total sube y aparece el comentario de auditoría en la tarjeta de Trello real, en el idioma elegido. Nota: la duración se redondea al minuto más cercano (una sesión de prueba de pocos segundos redondea a `+00h 00m` — es el comportamiento esperado, no un error; para ver el acumulado subir de forma clara, la sesión de prueba tiene que durar 30 segundos o más).
+- [ ] "Corregir mi tiempo" con un motivo → tu tiempo se reemplaza por el valor indicado (no se suma), y el de otras personas no cambia.
 - [ ] "Cerrar sesión" → vuelve al inicio, y al abrir `/boards` pide entrar de nuevo.
 
 ---
@@ -303,8 +303,8 @@ Después de cada deploy a UAT o Producción, antes de darlo por bueno:
 | Después de aceptar en Trello ("Allow"), la página muestra **"Not Found"** | Falta la regla de Redirects/Rewrites (`/*` → `/index.html`, Rewrite) en el Static Site del frontend (§4) |
 | Login funciona en dev pero no en UAT/Producción | Falta agregar el dominio a Allowed Origins en Trello (§5) — recordá que esto se configura una vez por dominio, no por usuario |
 | Después de autorizar en Trello, la app dice que el navegador no guardó la sesión, o vuelve al inicio | Falta la regla `/api/*` o está después de `/*` (§4), o el navegador tiene bloqueadas las cookies |
-| Al conectar aparece `Unexpected token '<'` | Lo mismo: `/api/*` no llega al backend y Render responde con la página (§4) |
-| La primera carga (o el primer clic en "Conectar con Trello") tarda 50 segundos o más | Comportamiento normal del free tier de Render tras 15 min sin tráfico (§8) — esperá antes de asumir que algo falló |
+| Al conectar aparece "Something went wrong on our side" y el backend no muestra errores | Lo mismo: `/api/*` no llega al backend y Render responde con la página (§4) |
+| La primera carga (o el primer clic en Trello) tarda 50 segundos o más | Comportamiento normal del free tier de Render tras 15 min sin tráfico (§8) — esperá antes de asumir que algo falló |
 | `git status` muestra archivos sin subir después de haber hecho `commit`/`push` | Casi seguro que esos comandos se corrieron desde `backend/` o `frontend/` en vez de la raíz del repo — `git add`/`commit`/`push` siempre desde la raíz (§1.1); verificá con `pwd` |
-| El cronómetro visual muestra brevemente un número negativo antes de acomodarse | Cosmético — puede pasar por una fracción de segundo entre que se registra el inicio y el primer tic del reloj visual; ya está resuelto acotando el cálculo a un mínimo de 0 (`TimerModal.tsx`). El dato real (el que se guarda y audita) siempre lo calcula el servidor, nunca este reloj visual |
+| El cronómetro visual muestra brevemente un número negativo antes de acomodarse | Cosmético — puede pasar por una fracción de segundo entre que se registra el inicio y el primer tic del reloj visual; ya está resuelto acotando el cálculo a un mínimo de 0 (`formatClock` en `format.ts`). El dato real (el que se guarda y audita) siempre lo calcula el servidor, nunca este reloj visual |
 | Al probar el cronómetro varias veces seguidas, el acumulado no sube tanto como se esperaba | Diseño esperado: la duración se redondea al minuto más cercano (`Math.round`), así que una sesión de prueba de menos de 30 segundos suma `+0m`. No es una pérdida de datos — probá con sesiones de 30+ segundos para ver el acumulado subir de forma clara |

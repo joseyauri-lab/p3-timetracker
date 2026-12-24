@@ -30,10 +30,18 @@ enum TimeEntryType {
   actualizacion // corrección manual, con justificación obligatoria
 }
 
+// Idiomas de la app, y de los comentarios que deja en nombre de la persona.
+enum Language {
+  en
+  fr
+  es
+}
+
 // La persona, sin depender de Trello ni de Jira.
 model User {
   id          Int      @id @default(autoincrement())
   displayName String   @map("display_name")
+  language    Language @default(en)
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   connections Connection[]

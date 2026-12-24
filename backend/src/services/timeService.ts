@@ -1,3 +1,4 @@
+import type { Language } from "../generated/prisma/client.js";
 import { HttpError } from "../httpError.js";
 import type { TimeRecord } from "./providers/types.js";
 
@@ -22,7 +23,7 @@ export function calculateDurationMinutes(startedAt: Date, stoppedAt: Date): numb
 
 export function assertJustificacionValida(justificacion: unknown): asserts justificacion is string {
   if (typeof justificacion !== "string" || justificacion.trim().length === 0) {
-    throw new HttpError(400, "La justificación es obligatoria para una actualización manual de tiempo.");
+    throw new HttpError(400, "reason_required");
   }
 }
 
@@ -43,28 +44,56 @@ export function formatSignedHoursMinutes(deltaMinutes: number): string {
   return `${sign}${formatHoursMinutes(Math.abs(deltaMinutes))}`;
 }
 
-// Texto del comentario que queda en la tarjeta de Trello.
+// Texto del comentario que queda en la tarjeta de Trello, en el idioma de quien registra
+// el tiempo.
 //
-// En el cierre automático (nadie le dio "Detener" en más de TIMER_AUTO_CLOSE_HOURS
+// En el cierre automático (nadie detuvo el cronómetro en más de TIMER_AUTO_CLOSE_HOURS
 // horas) a propósito NO se acredita tiempo: si se sumara la duración real, cualquiera
 // podría "olvidar" el cronómetro para sumar horas que no trabajó. El comentario deja
 // rastro para que el supervisor pueda preguntar qué pasó; si el olvido fue real, la
-// persona corrige sus horas con "Actualizar", que exige justificación.
-export function buildAuditCommentText(record: TimeRecord): string {
-  const acumulado = formatHoursMinutes(record.totalMinutes);
+// persona corrige sus horas, y eso exige justificación.
+interface CommentTexts {
+  timer: (added: string, total: string) => string;
+  manual: (change: string, total: string, reason: string) => string;
+  expired: (total: string) => string;
+}
+
+const COMMENTS: Record<Language, CommentTexts> = {
+  en: {
+    timer: (added, total) => `⏱️ Time tracked: ${added} — Total: ${total}`,
+    manual: (change, total, reason) => `✏️ Time corrected: ${change} — Total: ${total} — Reason: ${reason}`,
+    expired: (total) =>
+      `⚠️ Timer closed automatically after running for more than ${TIMER_AUTO_CLOSE_HOURS}h. ` +
+      `No time was added (the total is still ${total}). ` +
+      `If the time was worked, add it with "Correct my time" and give the reason.`,
+  },
+  fr: {
+    timer: (added, total) => `⏱️ Temps enregistré : ${added} — Total : ${total}`,
+    manual: (change, total, reason) => `✏️ Temps corrigé : ${change} — Total : ${total} — Motif : ${reason}`,
+    expired: (total) =>
+      `⚠️ Chronomètre fermé automatiquement après plus de ${TIMER_AUTO_CLOSE_HOURS} h. ` +
+      `Aucun temps n’a été ajouté (le total reste de ${total}). ` +
+      `Si ce temps a bien été travaillé, ajoutez-le avec « Corriger mon temps » en indiquant le motif.`,
+  },
+  es: {
+    timer: (added, total) => `⏱️ Tiempo registrado: ${added} — Total: ${total}`,
+    manual: (change, total, reason) => `✏️ Tiempo corregido: ${change} — Total: ${total} — Motivo: ${reason}`,
+    expired: (total) =>
+      `⚠️ Cronómetro cerrado automáticamente tras más de ${TIMER_AUTO_CLOSE_HOURS} h en marcha. ` +
+      `No se sumó tiempo (el total sigue en ${total}). ` +
+      `Si ese tiempo sí se trabajó, agrégalo con "Corregir mi tiempo" indicando el motivo.`,
+  },
+};
+
+export function buildAuditCommentText(record: TimeRecord, language: Language): string {
+  const texts = COMMENTS[language];
+  const total = formatHoursMinutes(record.totalMinutes);
   switch (record.kind) {
     case "timer":
-      return `⏱️ Contabilizado: ${formatSignedHoursMinutes(record.durationMinutes)} — Acumulado: ${acumulado}`;
+      return texts.timer(formatSignedHoursMinutes(record.durationMinutes), total);
     case "manual":
-      return (
-        `✏️ Actualización manual: ${formatSignedHoursMinutes(record.durationMinutes)} — ` +
-        `Acumulado: ${acumulado} — Justificación: ${record.justificacion}`
-      );
+      return texts.manual(formatSignedHoursMinutes(record.durationMinutes), total, record.justificacion);
     case "expired":
-      return (
-        `⚠️ Cronómetro cerrado automáticamente — llevaba más de ${TIMER_AUTO_CLOSE_HOURS}h corriendo sin detenerse. ` +
-        `No se acreditó tiempo por este cierre (Acumulado sigue en: ${acumulado}). ` +
-        `Si el tiempo sí se trabajó, corregir con "Actualizar" indicando el motivo.`
-      );
+      return texts.expired(total);
   }
 }

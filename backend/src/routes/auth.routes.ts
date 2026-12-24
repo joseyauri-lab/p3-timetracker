@@ -3,7 +3,7 @@ import { env } from "../config/env.js";
 import { HttpError } from "../httpError.js";
 import { requireSession, type AuthLocals } from "../middleware/session.js";
 import { endSession, startSession } from "../services/sessionService.js";
-import { signIn } from "../services/userService.js";
+import { parseLanguage, setLanguage, signIn } from "../services/userService.js";
 
 export const authRouter = Router();
 
@@ -38,16 +38,28 @@ authRouter.get("/trello/authorize-url", (req, res) => {
 // cifrado en el servidor y el navegador solo tiene la cookie de sesión.
 authRouter.post("/trello/session", async (req, res) => {
   const token: unknown = req.body?.token;
-  if (!token || typeof token !== "string") throw new HttpError(400, "Falta el token de Trello en el body");
+  if (!token || typeof token !== "string") throw new HttpError(400, "bad_request");
+  // Solo llega si la persona eligió idioma en este navegador antes de entrar. Si no, vale
+  // el que ya tenía en su perfil.
+  const chosen = req.body.language === undefined ? undefined : parseLanguage(req.body.language);
 
   const user = await signIn("trello", token);
+  if (chosen) await setLanguage(user.id, chosen);
   await startSession(req, res, user.id);
-  res.json({ displayName: user.displayName });
+  res.json({ displayName: user.displayName, language: chosen ?? user.language });
 });
 
 // Dice si hay una sesión vigente, y de quién.
 authRouter.get("/session", requireSession, (_req, res: Response<unknown, AuthLocals>) => {
-  res.json({ displayName: res.locals.user.displayName });
+  const { displayName, language } = res.locals.user;
+  res.json({ displayName, language });
+});
+
+// Idioma de la persona: el de la app y el de los comentarios que deja al registrar tiempo.
+authRouter.put("/language", requireSession, async (req, res: Response<unknown, AuthLocals>) => {
+  const language = parseLanguage(req.body?.language);
+  await setLanguage(res.locals.user.id, language);
+  res.json({ language });
 });
 
 authRouter.post("/logout", async (req, res) => {

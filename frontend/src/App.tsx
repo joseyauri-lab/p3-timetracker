@@ -1,18 +1,24 @@
 import { Route, Routes } from "react-router-dom";
-import { Login } from "./pages/Login";
+import { SignedIn } from "./components/SignedIn";
+import { LanguageProvider } from "./i18n/LanguageProvider";
 import { AuthCallback } from "./pages/AuthCallback";
+import { Board } from "./pages/Board";
 import { Boards } from "./pages/Boards";
-import { Cards } from "./pages/Cards";
-import { CardDetail } from "./pages/CardDetail";
+import { Connect } from "./pages/Connect";
+import { Task } from "./pages/Task";
 
 export function App() {
   return (
-    <Routes>
-      <Route path="/" element={<Login />} />
-      <Route path="/auth/callback" element={<AuthCallback />} />
-      <Route path="/boards" element={<Boards />} />
-      <Route path="/boards/:boardId" element={<Cards />} />
-      <Route path="/boards/:boardId/cards/:cardId" element={<CardDetail />} />
-    </Routes>
+    <LanguageProvider>
+      <Routes>
+        <Route path="/" element={<Connect />} />
+        <Route path="/auth/callback" element={<AuthCallback />} />
+        <Route element={<SignedIn />}>
+          <Route path="/boards" element={<Boards />} />
+          <Route path="/boards/:boardId" element={<Board />} />
+          <Route path="/boards/:boardId/cards/:cardId" element={<Task />} />
+        </Route>
+      </Routes>
+    </LanguageProvider>
   );
 }

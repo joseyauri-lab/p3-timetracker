@@ -47,13 +47,15 @@ axios.defaults.adapter = async (config: InternalAxiosRequestConfig) => {
   // miembros deben poder registrar tiempo en ella.
   if (url === "/cards/card403") return reply(401, "unauthorized card permission requested");
   if (url === "/cards/card1") {
-    return reply(200, { id: "card1", name: "Tarjeta", idList: "l1", closed: false, idBoard: "board1" });
+    const members = [{ id: "mAna", fullName: "Ana Ruiz", username: "ana" }];
+    const list = { id: "l1", name: "Haciendo" };
+    return reply(200, { id: "card1", name: "Tarjeta", idList: "l1", closed: false, idBoard: "board1", members, list });
   }
   if (url === "/members/me/organizations") return reply(200, []);
   if (url === "/boards/board1/lists") return reply(200, [{ id: "l1", name: "Haciendo" }]);
   if (url === "/boards/board1/cards") {
     const card = { name: "Tarjeta", idList: "l1", closed: false, idBoard: "board1" };
-    return reply(200, [{ id: "card1", ...card }, { id: "card2", ...card }]);
+    return reply(200, [{ id: "card1", ...card, members: [{ id: "mAna", username: "ana" }] }, { id: "card2", ...card }]);
   }
   return reply(404, "not found");
 };
@@ -81,8 +83,8 @@ async function call(method: string, url: string, cookie?: string, body?: unknown
 }
 
 // Entra con un token de Trello y devuelve la cookie, como la mandaría el navegador.
-async function signIn(token: string, cookie?: string) {
-  const res = await call("POST", "/auth/trello/session", cookie, { token });
+async function signIn(token: string, cookie?: string, language?: string) {
+  const res = await call("POST", "/auth/trello/session", cookie, { token, language });
   assert.equal(res.status, 200);
   return res.setCookie.at(-1)!.split(";")[0]!;
 }
@@ -119,6 +121,7 @@ beforeEach(async () => {
   await prisma.timeEntry.deleteMany();
   await prisma.workItem.deleteMany();
   await prisma.board.deleteMany();
+  await prisma.user.updateMany({ data: { language: "en" } });
   anaCookie = await signIn("token-ana");
   betoCookie = await signIn("token-beto");
   externoCookie = await signIn("token-externo");
@@ -244,7 +247,7 @@ test("dos personas contabilizan la misma tarjeta a la vez, cada una lo suyo", as
   assert.deepEqual([stop.body.myMinutes, stop.body.totalMinutes], [30, 130]);
   assert.equal(comments.length, 1);
   assert.equal(comments[0]!.by, "beto");
-  assert.match(comments[0]!.text, /\+00h 30m — Acumulado: 02h 10m/);
+  assert.match(comments[0]!.text, /\+00h 30m — Total: 02h 10m/);
 
   // El de Ana sigue corriendo.
   const forAna = (await call("GET", `/boards/${boardId}/cards/${cardId}`, anaCookie)).body;
@@ -268,7 +271,7 @@ test("corregir cambia solo las horas propias, aunque el body diga otra persona",
   assert.equal(manual.status, 201);
   assert.deepEqual([manual.body.myMinutes, manual.body.totalMinutes], [50, 150]);
   assert.deepEqual([await accumulated(ana), await accumulated(beto)], [100, 50]);
-  assert.match(comments[0]!.text, /\+00h 50m — Acumulado: 02h 30m — Justificación: olvidé el cronómetro/);
+  assert.match(comments[0]!.text, /\+00h 50m — Total: 02h 30m — Reason: olvidé el cronómetro/);
 
   await fix(betoCookie, 0);
   assert.deepEqual([await accumulated(ana), await accumulated(beto)], [100, 0]);
@@ -285,7 +288,7 @@ test("corregir exige justificación y un tiempo válido", async () => {
     await call("POST", "/time/manual", anaCookie),
   ];
   assert.deepEqual(bad.map((r) => r.status), Array(7).fill(400));
-  assert.match(bad[0]!.body.error, /justificación/);
+  assert.deepEqual([bad[0]!.body.code, bad[3]!.body.code], ["reason_required", "invalid_time"]);
   assert.equal(await accumulated(), 100);
 });
 
@@ -370,7 +373,7 @@ test("detener un cronómetro de más de 12 horas lo cierra sin sumar tiempo", as
   }
   assert.equal(await accumulated(), 100);
   assert.equal(comments.length, 1);
-  assert.match(comments[0]!.text, /cerrado automáticamente/);
+  assert.match(comments[0]!.text, /closed automatically/);
 });
 
 test("detener un cronómetro de casi 12 horas suma todo el tiempo", async () => {
@@ -408,9 +411,10 @@ test("de los tableros a la tarjeta, empezando con la base vacía", async () => {
   await prisma.board.deleteMany();
 
   const [board] = (await call("GET", "/boards", anaCookie)).body;
-  assert.deepEqual([board.name, board.groupName, board.hasMyTimer], ["board1", null, false]);
+  assert.deepEqual([board.name, board.groupName], ["board1", null]);
 
   const list = (await call("GET", `/boards/${board.id}/cards`, anaCookie)).body;
+  assert.equal(list.name, "board1");
   assert.deepEqual(list.columns, [{ id: "l1", name: "Haciendo" }]);
   assert.equal(list.cards.length, 2);
   const { id } = list.cards[0];
@@ -418,14 +422,90 @@ test("de los tableros a la tarjeta, empezando con la base vacía", async () => {
     id,
     name: "Tarjeta",
     columnId: "l1",
+    assignees: [{ name: "ana", isMe: true }],
     myMinutes: 0,
     totalMinutes: 0,
     timers: { mine: null, others: 0 },
   });
 
   assert.equal((await call("POST", "/timer/start", anaCookie, { cardId: id })).status, 201);
-  assert.equal((await call("GET", "/boards", anaCookie)).body[0].hasMyTimer, true);
-  assert.equal((await call("GET", "/boards", betoCookie)).body[0].hasMyTimer, false);
   const forBeto = (await call("GET", `/boards/${board.id}/cards`, betoCookie)).body;
   assert.deepEqual(forBeto.cards[0].timers, { mine: null, others: 1 });
+  assert.deepEqual(forBeto.cards[0].assignees, [{ name: "ana", isMe: false }]);
+});
+
+test("el detalle trae la columna, los asignados y solo el historial propio", async () => {
+  await openTimer(ana, 13 * 60); // vencido: queda en el historial sin sumar tiempo
+  await fix(betoCookie, 30, "de beto");
+  await fix(anaCookie, 60, "sobraba tiempo");
+  await call("POST", "/timer/start", anaCookie, { cardId }); // en curso: todavía no es historial
+
+  const card = (await call("GET", `/boards/${boardId}/cards/${cardId}`, anaCookie)).body;
+  assert.deepEqual(card.board, { id: boardId, name: "board1" });
+  assert.equal(card.columnName, "Haciendo");
+  assert.deepEqual(card.assignees, [{ name: "Ana Ruiz", isMe: true }]);
+  assert.deepEqual([card.myMinutes, card.totalMinutes], [60, 90]);
+  assert.deepEqual(
+    card.entries.map((e: Record<string, unknown>) => [e.kind, e.minutes, e.reason]),
+    [
+      ["correction", -40, "sobraba tiempo"],
+      ["expired", 0, null],
+      ["correction", 100, "inicial"],
+    ],
+  );
+});
+
+test("la lista de cronómetros en curso trae solo los propios, sin los vencidos", async () => {
+  const entry = await openTimer(ana, 10);
+  await openTimer(beto, 13 * 60);
+  const forAna = (await call("GET", "/timer/active", anaCookie)).body;
+  assert.deepEqual(forAna, [
+    { entryId: entry.id, startedAt: entry.startedAt!.toISOString(), cardId, cardName: "Tarjeta", boardId },
+  ]);
+  assert.deepEqual((await call("GET", "/timer/active", betoCookie)).body, []);
+  assert.equal((await call("GET", "/timer/active")).status, 401);
+});
+
+test("abrir a la vez, por primera vez, los mismos tableros y tarjetas no falla", async () => {
+  await prisma.timeEntry.deleteMany();
+  await prisma.workItem.deleteMany();
+  await prisma.board.deleteMany();
+  const sixTimes = <T>(open: () => Promise<T>) => Promise.all(Array.from({ length: 6 }, open));
+  const boards = await sixTimes(() => call("GET", "/boards", anaCookie));
+  assert.deepEqual(boards.map((r) => r.status), Array(6).fill(200));
+  const id = boards[0]!.body[0].id;
+  const cards = await sixTimes(() => call("GET", `/boards/${id}/cards`, betoCookie));
+  assert.deepEqual(cards.map((r) => r.status), Array(6).fill(200));
+});
+
+// --- Idioma ---
+
+test("el idioma es inglés hasta que la persona elige otro, y entonces queda en su perfil", async () => {
+  const languageOf = async (cookie: string) => (await call("GET", "/auth/session", cookie)).body.language;
+  assert.equal(await languageOf(anaCookie), "en");
+
+  assert.equal((await call("PUT", "/auth/language", anaCookie, { language: "fr" })).status, 200);
+  assert.equal(await languageOf(anaCookie), "fr");
+  assert.equal(await languageOf(betoCookie), "en");
+
+  // Desde otro navegador: sin elegir nada se respeta el perfil; si eligió antes de entrar, cambia.
+  assert.equal(await languageOf(await signIn("token-ana")), "fr");
+  assert.equal(await languageOf(await signIn("token-ana", undefined, "es")), "es");
+
+  for (const language of ["de", "", null, undefined, 1]) {
+    assert.equal((await call("PUT", "/auth/language", anaCookie, { language })).status, 400);
+  }
+  assert.equal((await call("PUT", "/auth/language", undefined, { language: "fr" })).status, 401);
+});
+
+test("cada comentario sale en el idioma de quien registra el tiempo", async () => {
+  await call("PUT", "/auth/language", anaCookie, { language: "es" });
+  await call("PUT", "/auth/language", betoCookie, { language: "fr" });
+  await fix(anaCookie, 110);
+  await fix(betoCookie, 20);
+  await openTimer(ana, 13 * 60);
+  await call("GET", `/boards/${boardId}/cards/${cardId}`, betoCookie); // lo cierra Beto, pero es de Ana
+  assert.match(comments[0]!.text, /Tiempo corregido: \+00h 10m — Total: 01h 50m — Motivo: corrección/);
+  assert.match(comments[1]!.text, /Temps corrigé : \+00h 20m — Total : 02h 10m — Motif : corrección/);
+  assert.match(comments[2]!.text, /cerrado automáticamente/);
 });

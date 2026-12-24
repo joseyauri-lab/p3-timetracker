@@ -12,10 +12,20 @@ Formato: `Como <rol>, quiero <acción>, para <beneficio>` + criterios de aceptac
 **Como** usuario, **quiero** conectar mi cuenta de Trello con un clic, **para** no tener que crear ni recordar una contraseña nueva para esta app.
 
 **Criterios de aceptación:**
-- Al hacer clic en "Conectar con Trello", soy redirigido a la pantalla oficial de autorización de Trello.
+- La primera pantalla pregunta dónde están mis tareas: Trello o Jira (este último, «próximamente»).
+- Al elegir Trello, soy redirigido a la pantalla oficial de autorización de Trello.
 - Si apruebo el acceso, vuelvo a la app ya con sesión iniciada, sin pasos adicionales.
 - Cada usuario autoriza con su propia cuenta — nadie necesita pedir o generar un token manualmente (ver `docs/adr/` para el porqué del flujo elegido).
+- Si mi sesión sigue abierta, al elegir Trello entro directo a mis tableros.
 - Mi token de Trello no queda en el navegador; se guarda cifrado en el servidor, nunca en texto plano (ver ADR-0006).
+
+### HU-10 — Usar la app en mi idioma
+**Como** usuario, **quiero** usar la app en inglés, francés o español, **para** trabajar en el idioma en que me siento cómodo.
+
+**Criterios de aceptación:**
+- La app arranca en inglés. El selector de idioma está en todas las pantallas.
+- Mi elección queda en mi perfil y me sigue a otros navegadores.
+- También cambian los errores, las fechas y los comentarios que quedan en Trello a mi nombre. Los nombres de tableros, columnas y tarjetas se ven como están en Trello.
 
 ---
 
@@ -26,7 +36,7 @@ Formato: `Como <rol>, quiero <acción>, para <beneficio>` + criterios de aceptac
 
 **Criterios de aceptación:**
 - Los tableros se agrupan bajo el nombre de su workspace de Trello; los que no pertenecen a ninguno caen en "Tableros personales".
-- Dentro de cada grupo, los tableros están ordenados alfabéticamente (sensible al español: tildes/mayúsculas no alteran el orden esperado).
+- Dentro de cada grupo, los tableros están ordenados alfabéticamente según el idioma elegido (tildes y mayúsculas no alteran el orden esperado).
 - Los grupos mismos también están ordenados alfabéticamente.
 
 ### HU-03 — Ver las tarjetas de un tablero agrupadas por columna
@@ -36,6 +46,7 @@ Formato: `Como <rol>, quiero <acción>, para <beneficio>` + criterios de aceptac
 - Las columnas se muestran en el mismo orden en que aparecen en Trello (izquierda a derecha), no alfabético.
 - Las tarjetas dentro de cada columna sí están ordenadas alfabéticamente.
 - Una columna sin tarjetas igual se muestra (con su título, vacía).
+- Cada tarjeta muestra a quién está asignada, y puedo ver solo las mías con "Asignadas a mí".
 
 ---
 
@@ -45,9 +56,9 @@ Formato: `Como <rol>, quiero <acción>, para <beneficio>` + criterios de aceptac
 **Como** usuario, **quiero** iniciar un cronómetro sobre una tarjeta mientras trabajo en ella, **para** registrar el tiempo real sin tener que calcularlo a mano después.
 
 **Criterios de aceptación:**
-- Al presionar "Contabilizar", arranca un cronómetro visible en pantalla completa.
+- Al presionar "Iniciar cronómetro", arranca un cronómetro visible en pantalla completa.
 - La duración real se calcula en el servidor (`ahora − hora de inicio`), nunca contando el tiempo transcurrido en el navegador — cerrar la pestaña no altera el cálculo final.
-- Al presionar "Detener", el tiempo transcurrido (redondeado a minutos) se suma al acumulado de la tarjeta.
+- Al presionar "Detener y guardar", el tiempo transcurrido (redondeado a minutos) se suma al acumulado de la tarjeta.
 - Varias personas pueden contabilizar la misma tarjeta a la vez, cada una con su cronómetro.
 - Se puede tener más de una tarjeta contabilizando en paralelo (caso válido aunque poco frecuente — ver HU-08).
 
@@ -55,7 +66,7 @@ Formato: `Como <rol>, quiero <acción>, para <beneficio>` + criterios de aceptac
 **Como** usuario, **quiero** corregir a mano mi tiempo en una tarjeta cuando me olvidé de detener el cronómetro, **para** que el registro final sea correcto sin perder trazabilidad de por qué cambió.
 
 **Criterios de aceptación:**
-- El formulario de "Actualizar" muestra mi tiempo actual como referencia antes de pedir el nuevo valor.
+- El formulario de "Corregir mi tiempo" muestra mi tiempo actual como referencia antes de pedir el nuevo valor.
 - El valor ingresado **reemplaza** mi tiempo — no se suma al existente, y no cambia las horas de otras personas.
 - La justificación es un campo de texto obligatorio; no se puede enviar vacío.
 - Queda guardada la diferencia entre el valor anterior y el nuevo, para que el historial siga siendo legible como una sucesión de cambios.
@@ -64,8 +75,8 @@ Formato: `Como <rol>, quiero <acción>, para <beneficio>` + criterios de aceptac
 **Como** usuario (o alguien que supervisa el tablero), **quiero** ver cada sesión de tiempo como un comentario en la tarjeta de Trello, **para** tener trazabilidad sin depender de esta app para auditar.
 
 **Criterios de aceptación:**
-- Cada vez que se detiene un cronómetro o se confirma una actualización manual, se postea un comentario con el formato `Contabilizado: +00h 00m — Acumulado: 00h 00m` (o su equivalente para actualizaciones, incluyendo la justificación).
-- Si Trello no responde (caído, límite de solicitudes), el registro local no se pierde — el comentario queda pendiente de sincronizar, sin bloquear al usuario (ver ADR-0002).
+- Cada vez que se detiene un cronómetro o se confirma una actualización manual, se postea un comentario con el formato `Tiempo registrado: +00h 00m — Total: 00h 00m` (o su equivalente para correcciones, incluyendo el motivo), en mi idioma.
+- Si Trello no responde (caído, límite de solicitudes), el registro local no se pierde — el historial de la tarea avisa que el comentario no llegó, sin bloquear al usuario (ver ADR-0002).
 
 ### HU-07 — Retomar un cronómetro después de cerrar la pestaña
 **Como** usuario, **quiero** que si cierro la pestaña con un cronómetro corriendo y vuelvo más tarde a esa misma tarjeta, la app me lleve directo a la pantalla de conteo, **para** confiar en que el tiempo no se pierde ni tengo que recordar reiniciar nada.
@@ -78,8 +89,9 @@ Formato: `Como <rol>, quiero <acción>, para <beneficio>` + criterios de aceptac
 **Como** usuario con varias tarjetas o tableros, **quiero** ver una marca visual en cualquier tarjeta o tablero que tenga un cronómetro corriendo, **para** ubicarlo sin tener que entrar a cada uno.
 
 **Criterios de aceptación:**
-- Una tarjeta donde tengo un cronómetro activo muestra una etiqueta "En curso" en la lista de tarjetas. Si es de otra persona, lo dice en un texto aparte.
-- Un tablero con al menos una tarjeta mía en curso muestra la misma marca en la lista de tableros.
+- Todas las pantallas muestran arriba una barra por cada cronómetro mío en curso, con el tiempo, un enlace a la tarea y el botón para detenerlo.
+- Una tarjeta donde tengo un cronómetro activo se destaca y muestra el tiempo corriendo. Si es de otra persona, lo dice en un texto aparte.
+- Un tablero con al menos una tarjeta mía en curso también se destaca en la lista de tableros.
 - Desde la pantalla del cronómetro, hay un enlace para volver a la lista de tarjetas sin detener el cronómetro activo (para poder atender otra tarjeta en paralelo).
 
 ---

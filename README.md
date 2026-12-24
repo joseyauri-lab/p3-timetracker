@@ -10,7 +10,7 @@ Registro de tiempo por tarea, integrado directamente con Trello — sin planilla
 
 ## Qué problema resuelve
 
-Registrar cuánto tiempo se dedica a cada tarjeta de Trello normalmente implica llevar una planilla aparte, o anotar el tiempo a mano en la descripción de la tarjeta. Esta app conecta directamente con un tablero de Trello existente, deja **cronometrar una tarea con un clic** (bloqueando el resto de la interfaz mientras el cronómetro corre, para evitar contar tiempo de dos tareas a la vez) o **ajustar el tiempo manualmente con una justificación obligatoria**, y deja un comentario de auditoría por cada sesión directamente en la tarjeta de Trello.
+Registrar cuánto tiempo se dedica a cada tarjeta de Trello normalmente implica llevar una planilla aparte, o anotar el tiempo a mano en la descripción de la tarjeta. Esta app conecta directamente con un tablero de Trello existente, deja **cronometrar una tarea con un clic** (con una barra siempre visible mientras el cronómetro corre) o **ajustar el tiempo manualmente con una justificación obligatoria**, y deja un comentario de auditoría por cada sesión directamente en la tarjeta de Trello.
 
 ## Estado actual
 
@@ -67,9 +67,9 @@ El cronómetro vive en el backend (no solo en el navegador), así que cerrar la 
 
 ## Cómo se usa (flujo v1)
 
-1. Login con Trello (OAuth) → se listan los tableros abiertos de esa cuenta.
-2. Se elige un tablero → se listan sus tarjetas abiertas (no archivadas).
-3. Se selecciona una tarjeta → se muestra tu tiempo, el de todos y dos opciones: **Contabilizar** (cronómetro en vivo) o **Actualizar** (ajuste manual + justificación obligatoria). Si ya tienes un cronómetro corriendo en la tarjeta, la app lo retoma en vez de ofrecer empezar uno nuevo.
+1. Se elige dónde están las tareas (Trello; Jira, próximamente) y el idioma: inglés, francés o español → login con Trello → se listan los tableros abiertos de esa cuenta.
+2. Se elige un tablero → se ven sus tarjetas abiertas por columna, todas o solo las asignadas a ti.
+3. Se selecciona una tarjeta → se muestra tu tiempo, el de todos y dos opciones: **Iniciar cronómetro** o **Corregir mi tiempo** (ajuste manual con motivo obligatorio). Si ya tienes un cronómetro corriendo en la tarjeta, la app lo retoma en vez de ofrecer empezar uno nuevo.
 4. Al detener/confirmar, se guarda localmente y se postea un comentario de auditoría en la tarjeta de Trello. Un cronómetro olvidado por más de 12 horas se cierra solo, sin acreditar ese tiempo, dejando también su propio comentario de auditoría.
 
 ## Poner el proyecto en marcha
@@ -115,6 +115,8 @@ npm run dev                 # http://localhost:5173 (lleva /api al backend en el
 - ~~Custom Field numérico en Trello con el acumulado total~~ — evaluado y **descartado permanentemente**, no es un pendiente: Trello lo retiró de su capa gratuita y ya no permite habilitarlo por API (ver [ADR-0005](docs/adr/0005-descartar-custom-field-de-trello.md))
 - [x] Checklist de seguridad pre-publicación: HTTPS (vía Render), rate limiting, protección contra login CSRF (`state`), API Key de Trello confirmada fuera del bundle del frontend (ver [ADR-0007](docs/adr/0007-checklist-de-seguridad-pre-publicacion.md))
 - [x] Sesiones en el servidor, un cronómetro por persona y corrección solo de las horas propias (ver [ADR-0010](docs/adr/0010-sesiones-en-el-servidor-y-uso-en-equipo.md))
+- [x] Pantalla inicial para elegir la aplicación, y app en inglés, francés y español (ver [ADR-0011](docs/adr/0011-tres-idiomas-y-eleccion-de-aplicacion.md))
+- [ ] Conexión con Jira
 - [ ] **Fase 2** (fuera de alcance de v1): repositorio histórico por tablero completado
 
 ## Licencia

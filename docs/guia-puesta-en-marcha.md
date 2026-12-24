@@ -15,7 +15,7 @@ Lo que sigue es distinto: es **código que hay que ejecutar** para que haga algo
 Piensa en un restaurante:
 
 - **Backend = la cocina.** No la ves, no tiene pantalla. Habla con Trello, hace los cálculos de tiempo y guarda todo en la base de datos. Se "prende" con un comando en una terminal, que se queda abierta corriendo.
-- **Frontend = el salón**, lo que el cliente ve. Es la pantalla con los botones "Contabilizar"/"Actualizar" que vas a ver **en tu navegador**, como una página web. Cuando haces clic, por detrás le manda el pedido a la cocina.
+- **Frontend = el salón**, lo que el cliente ve. Es la pantalla con los botones "Start timer"/"Correct my time" que vas a ver **en tu navegador**, como una página web. Cuando haces clic, por detrás le manda el pedido a la cocina.
 
 **Para que la app funcione necesitas la cocina Y el salón prendidos al mismo tiempo — dos ventanas de terminal abiertas a la vez.** No es que una reemplace a la otra.
 

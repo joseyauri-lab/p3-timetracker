@@ -1,7 +1,6 @@
 import { Router, type Response } from "express";
 import { requireSession, type AuthLocals } from "../middleware/session.js";
 import { openConnection } from "../services/connections.js";
-import { getBoardIdsWithMyTimers } from "../services/timerLifecycle.js";
 import { saveBoard } from "../services/workItems.js";
 
 export const boardsRouter = Router();
@@ -25,7 +24,5 @@ boardsRouter.get("/", async (_req, res: Response<unknown, AuthLocals>) => {
       );
     }),
   );
-  const boards = perConnection.flat();
-  const active = await getBoardIdsWithMyTimers(boards.map((board) => board.id), user.id);
-  res.json(boards.map((board) => ({ ...board, hasMyTimer: active.has(board.id) })));
+  res.json(perConnection.flat());
 });
