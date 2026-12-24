@@ -11,7 +11,7 @@ info:
     Contexto necesario para leer este contrato:
 
     - Salvo los de `/auth`, todos los endpoints requieren la cookie de sesión que
-      entrega `POST /auth/trello/session`. El token de Trello no vuelve a salir del
+      entrega `POST /auth/{provider}/session`. El token de Trello o de Jira no vuelve a salir del
       servidor — ver [ADR-0010](adr/0010-sesiones-en-el-servidor-y-uso-en-equipo.md).
     - Quién es la persona sale de la sesión; un `userId` enviado por el cliente se
       ignora. Si Trello niega el acceso se responde `403`, y si no está disponible,
@@ -20,14 +20,15 @@ info:
     - No se escribe ningún Custom Field de Trello — se evaluó y se descartó,
       ver [ADR-0005](adr/0005-descartar-custom-field-de-trello.md). El único
       efecto que esta app produce en Trello es un comentario de auditoría por
-      cada sesión de tiempo.
+      cada sesión de tiempo. En Jira crea, recorta o borra sus propios registros
+      de trabajo ([ADR-0013](adr/0013-conexion-con-jira.md)).
     - El cronómetro puede "resumirse": si la persona ya tiene un `TimeEntry` abierto
       en la tarjeta (no venció el límite de 12h, ver
       [ADR-0004](adr/0004-limite-12h-cronometros-abandonados.md)), los
       endpoints que listan/leen tarjetas y `POST /timer/start` lo devuelven en
       vez de crear uno nuevo.
     - Toda la API está detrás de rate limiting (300 req/15min por persona, o por IP
-      si no hay sesión; 20 intentos fallidos/15min sobre `POST /auth/trello/session`). Un
+      si no hay sesión; 20 intentos fallidos/15min sobre `POST /auth/{provider}/session`). Un
       cliente que exceda el límite recibe `429` con
       `{ "code": "too_many_requests" }`, no documentado como
       respuesta explícita en cada endpoint de abajo por brevedad, pero se
@@ -57,6 +58,15 @@ tags:
     description: Ajuste manual del acumulado
 
 components:
+  parameters:
+    Provider:
+      name: provider
+      in: path
+      required: true
+      schema:
+        type: string
+        enum: [trello, jira]
+
   securitySchemes:
     session:
       type: apiKey
@@ -86,13 +96,13 @@ components:
     Session:
       type: object
       properties:
-        displayName:
-          type: string
+        userId:
+          type: integer
         language:
           $ref: "#/components/schemas/Language"
         accounts:
           type: array
-          description: Cuentas conectadas. Solo en `GET /auth/session`
+          description: Cuentas conectadas
           items:
             type: object
             properties:
@@ -101,8 +111,11 @@ components:
                 enum: [trello, jira]
               username:
                 type: string
-            required: [provider, username]
-      required: [displayName, language]
+                description: En Jira, el correo; vacío si Jira no respondió
+              displayName:
+                type: string
+            required: [provider, username, displayName]
+      required: [userId, language, accounts]
 
     Assignees:
       type: array
@@ -125,8 +138,12 @@ components:
         groupName:
           type: string
           nullable: true
-          description: Nombre del workspace de Trello
-      required: [id, name, groupName]
+          description: Nombre del workspace de Trello o del sitio de Jira
+        key:
+          type: string
+          nullable: true
+          description: Clave del proyecto, solo en Jira
+      required: [id, name, groupName, key]
 
     Column:
       type: object
@@ -158,6 +175,10 @@ components:
               type: integer
             name:
               type: string
+            key:
+              type: string
+              nullable: true
+              description: Clave de la actividad, solo en Jira
             columnId:
               type: string
               description: Solo en la lista de tarjetas
@@ -181,7 +202,7 @@ components:
                   type: integer
                   description: Cuántas otras personas están contabilizando
               required: [mine, others]
-          required: [id, name, assignees, timers]
+          required: [id, name, key, assignees, timers]
 
     CardDetail:
       allOf:
@@ -255,13 +276,15 @@ components:
       required: [id, startedAt, resumed]
 
 paths:
-  /auth/trello/authorize-url:
+  /auth/{provider}/authorize-url:
+    parameters:
+      - $ref: "#/components/parameters/Provider"
     get:
       tags: [auth]
-      summary: URL de autorización de Trello
+      summary: URL de autorización de Trello o Atlassian
       description: >
         Devuelve la URL a la que el frontend debe redirigir para iniciar el login
-        (flujo simple de token de Trello — no requiere sesión).
+        (no requiere sesión). Responde 503 `not_configured` si faltan las claves.
       security: [] # público a propósito, no un olvido — ver la nota de arriba
       parameters:
         - name: state
@@ -270,8 +293,7 @@ paths:
           description: >
             Valor aleatorio de un solo uso generado por el frontend antes de
             llamar este endpoint, para protegerse de login CSRF — ver
-            ADR-0007. Si se envía, viaja como query param dentro de
-            `return_url` y Trello lo devuelve intacto junto con el token; si
+            ADR-0007. Si se envía, el proveedor lo devuelve intacto; si
             no tiene el formato esperado, se ignora silenciosamente (no
             rompe el flujo, solo se pierde la protección).
           schema:
@@ -289,14 +311,15 @@ paths:
                     type: string
                 required: [url]
 
-  /auth/trello/session:
+  /auth/{provider}/session:
+    parameters:
+      - $ref: "#/components/parameters/Provider"
     post:
       tags: [auth]
-      summary: Inicia sesión con un token de Trello
+      summary: Inicia sesión con lo que devolvió Trello o Atlassian
       description: >
-        El frontend llama esto tras recibir el token en el fragmento de la URL
-        (#token=...) que devuelve el redirect de Trello. El token se guarda
-        cifrado en reposo (ver ADR-0006). Responde con la cookie de sesión.
+        El frontend llama esto al volver del proveedor. Los tokens se guardan
+        cifrados en reposo (ver ADR-0006). Responde con la cookie de sesión.
       security: [] # el token viaja en el body, no como header de autenticación de este request
       requestBody:
         required: true
@@ -307,6 +330,7 @@ paths:
               properties:
                 token:
                   type: string
+                  description: El token de Trello o el código de un solo uso de Atlassian
                 language:
                   allOf:
                     - $ref: "#/components/schemas/Language"
@@ -318,7 +342,11 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Session"
+                type: object
+                properties:
+                  language:
+                    $ref: "#/components/schemas/Language"
+                required: [language]
         "400":
           description: Falta el token en el body
           content:

@@ -2,43 +2,50 @@ import { useState } from "react";
 import { useLocation } from "react-router-dom";
 import { Header } from "../components/Header";
 import { useI18n } from "../i18n";
-import { apiFetch, errorText } from "../lib/api";
+import { apiFetch, errorText, TOOL_NAMES, type Provider } from "../lib/api";
 
-const cardStyle =
-  "flex w-full items-center justify-between gap-5 rounded-[14px] border border-line-strong px-7 py-6.5 text-left";
+// Donde la persona ve y cambia la cuenta que tiene abierta.
+const ACCOUNT_PAGES: Record<Provider, string> = {
+  trello: "https://trello.com",
+  jira: "https://id.atlassian.com/manage-profile",
+};
 
-// Primera pantalla: con qué aplicación conectarse. Pasa siempre por Trello, aunque haya una
-// sesión abierta en este navegador, para que la persona elija con qué cuenta entrar (ver
-// ADR-0012). El flujo es (ver docs/arquitectura-y-requisitos.md §7.1):
-// 1) pedimos al backend la URL de autorización de Trello
-// 2) redirigimos el navegador completo a esa URL (Trello, no nuestra app)
-// 3) Trello nos devuelve a /auth/callback con el token en el fragmento de la URL
-//    (#token=...) — eso lo procesa AuthCallback.tsx
+// Primera pantalla: con qué aplicación conectarse. Pasa siempre por la página de Trello o de
+// Atlassian, aunque haya una sesión abierta en este navegador, para que la persona elija con
+// qué cuenta entrar (ver ADR-0012). El flujo es (ver docs/arquitectura-y-requisitos.md §7.1):
+// 1) pedimos al backend la URL de autorización
+// 2) redirigimos el navegador completo a esa URL (del proveedor, no nuestra app)
+// 3) el proveedor nos devuelve a la ruta de vuelta, que procesa AuthCallback.tsx
 export function Connect() {
   const { t } = useI18n();
-  const signedOut = useLocation().state === "signedOut";
-  const [opening, setOpening] = useState(false);
+  const signedOut: Provider | undefined = useLocation().state?.signedOut;
+  const [opening, setOpening] = useState<Provider | null>(null);
   const [error, setError] = useState<unknown>(null);
 
-  async function openTrello() {
-    setOpening(true);
+  async function open(provider: Provider) {
+    setOpening(provider);
     setError(null);
     try {
       // Valor aleatorio de un solo uso para protegerse de "login CSRF" — ver
       // el comentario en backend/src/routes/auth.routes.ts y ADR-0007.
-      // AuthCallback.tsx lo compara contra este mismo valor al volver de Trello.
+      // AuthCallback.tsx lo compara contra este mismo valor al volver.
       const state = crypto.randomUUID();
-      sessionStorage.setItem("trelloOAuthState", state);
+      sessionStorage.setItem("oauthState", state);
 
       const { url } = await apiFetch<{ url: string }>(
-        `/api/auth/trello/authorize-url?state=${encodeURIComponent(state)}`,
+        `/api/auth/${provider}/authorize-url?state=${encodeURIComponent(state)}`,
       );
       window.location.href = url;
     } catch (err) {
       setError(err);
-      setOpening(false);
+      setOpening(null);
     }
   }
+
+  const tools: [Provider, string][] = [
+    ["trello", t.connect.trelloNote],
+    ["jira", t.connect.jiraNote],
+  ];
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -56,50 +63,44 @@ export function Connect() {
               role="status"
               className="rounded-xl bg-primary-tint px-5 py-4 text-pretty text-primary-dark"
             >
-              {t.connect.signedOut}{" "}
+              {t.connect.signedOut(TOOL_NAMES[signedOut])}{" "}
               <a
-                href="https://trello.com"
+                href={ACCOUNT_PAGES[signedOut]}
                 target="_blank"
                 rel="noreferrer"
                 className="link font-semibold"
               >
-                {t.connect.openTrello}
+                {t.connect.open(TOOL_NAMES[signedOut])}
               </a>
             </p>
           )}
-          <button
-            type="button"
-            onClick={openTrello}
-            disabled={opening}
-            className={`${cardStyle} bg-surface hover:border-primary hover:bg-primary-tint`}
-          >
-            <span className="flex min-w-0 flex-col gap-1">
-              <span className="font-heading text-[28px] leading-tight font-semibold">Trello</span>
-              <span className="text-ink-soft">
-                {opening ? t.connect.trelloOpening : t.connect.trelloNote}
-              </span>
-            </span>
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 24 24"
-              className="size-7 shrink-0 fill-none stroke-primary stroke-2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
+          {tools.map(([provider, note]) => (
+            <button
+              key={provider}
+              type="button"
+              onClick={() => open(provider)}
+              disabled={opening !== null}
+              className="flex w-full items-center justify-between gap-5 rounded-[14px] border border-line-strong bg-surface px-7 py-6.5 text-left hover:border-primary hover:bg-primary-tint"
             >
-              <path d="M5 12h14M13 6l6 6-6 6" />
-            </svg>
-          </button>
-          <button type="button" disabled className={`${cardStyle} border-dashed`}>
-            <span className="flex min-w-0 flex-col gap-1">
-              <span className="font-heading text-[28px] leading-tight font-semibold text-ink-soft">
-                Jira
+              <span className="flex min-w-0 flex-col gap-1">
+                <span className="font-heading text-[28px] leading-tight font-semibold">
+                  {TOOL_NAMES[provider]}
+                </span>
+                <span className="text-ink-soft">
+                  {opening === provider ? t.connect.opening(TOOL_NAMES[provider]) : note}
+                </span>
               </span>
-              <span className="text-ink-soft">{t.connect.jiraNote}</span>
-            </span>
-            <span className="shrink-0 rounded-full bg-primary-tint px-3 py-1 text-sm font-medium text-primary-dark">
-              {t.connect.comingSoon}
-            </span>
-          </button>
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                className="size-7 shrink-0 fill-none stroke-primary stroke-2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M5 12h14M13 6l6 6-6 6" />
+              </svg>
+            </button>
+          ))}
           {error !== null && (
             <p role="alert" className="text-danger">
               {errorText(t, error)}

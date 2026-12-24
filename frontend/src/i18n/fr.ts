@@ -13,24 +13,23 @@ export const fr: Messages = {
     intro:
       "Connectez Trello ou Jira et suivez votre temps sur les tableaux que vous utilisez déjà.",
     trelloNote: "Le temps est ajouté en commentaire sur la carte",
-    signedOut:
-      "La session est fermée. Trello est peut-être encore ouvert dans ce navigateur : pour utiliser un autre compte, ouvrez Trello, changez de compte depuis le menu de votre photo, puis revenez ici.",
-    openTrello: "Ouvrir Trello",
-    trelloOpening: "Ouverture de Trello…",
+    signedOut: (tool) =>
+      `La session est fermée. ${tool} est peut-être encore ouvert dans ce navigateur : pour utiliser un autre compte, ouvrez ${tool}, changez de compte depuis le menu de votre photo, puis revenez ici.`,
+    open: (tool) => `Ouvrir ${tool}`,
+    opening: (tool) => `Ouverture de ${tool}…`,
     jiraNote: "Le temps est ajouté au journal de travail de la tâche",
-    comingSoon: "Bientôt disponible",
     signInNote:
-      "La connexion se fait sur la page de Trello, avec le compte qui y est ouvert. Pour en utiliser un autre, changez d’abord de compte dans Trello. Vous ne voyez que les tableaux accessibles avec votre compte.",
+      "La connexion se fait sur la page de Trello ou d’Atlassian, avec le compte qui y est ouvert. Pour en utiliser un autre, changez d’abord de compte sur cette page. Vous ne voyez que les tableaux accessibles avec votre compte.",
   },
   callback: {
-    connecting: "Connexion à Trello…",
-    connectedAs: "Trello a connecté ce compte :",
+    connecting: (tool) => `Connexion à ${tool}…`,
+    connectedAs: (tool) => `${tool} a connecté ce compte :`,
     continue: "Voir mes tableaux",
     otherAccount: "Utiliser un autre compte",
-    noToken: "Trello n’a pas terminé la connexion. Essayez de vous reconnecter.",
-    badState:
-      "Impossible de vérifier que cette connexion vient de Trello. Essayez de vous reconnecter.",
-    noCookie:
+    noToken: (tool) => `${tool} n’a pas terminé la connexion. Essayez de vous reconnecter.`,
+    badState: (tool) =>
+      `Impossible de vérifier que cette connexion vient de ${tool}. Essayez de vous reconnecter.`,
+    noCookie: () =>
       "Votre navigateur n’a pas enregistré la session. Vérifiez qu’il accepte les cookies et réessayez.",
     back: "Retour à l’accueil",
   },
@@ -61,7 +60,10 @@ export const fr: Messages = {
     everyone: (time) => `Toute l’équipe : ${time}`,
     start: "Démarrer",
     correct: "Corriger mon temps",
-    savedWhere: (tool) => `Le temps enregistré apparaît aussi en commentaire sur la carte ${tool}.`,
+    savedWhere: {
+      trello: "Le temps enregistré apparaît aussi en commentaire sur la carte Trello.",
+      jira: "Le temps enregistré apparaît aussi dans le journal de travail Jira.",
+    },
   },
   correction: {
     newTotal: "Votre total exact",
@@ -79,7 +81,10 @@ export const fr: Messages = {
     timer: "Chronomètre",
     correction: "Correction",
     expired: "Fermé après 12 heures, aucun temps ajouté",
-    notSynced: (tool) => `Le commentaire n’est pas arrivé dans ${tool}`,
+    notSynced: {
+      trello: "Le commentaire n’est pas arrivé dans Trello",
+      jira: "En attente de Jira. Nous l’enverrons à nouveau quand vous ouvrirez cette tâche.",
+    },
   },
   timer: {
     stop: "Arrêter et enregistrer",
@@ -98,6 +103,9 @@ export const fr: Messages = {
     session_ended: () => "Votre session est terminée. Reconnectez-vous.",
     reconnect: (tool) => `Votre connexion à ${tool} a expiré ou a été retirée. Reconnectez-vous.`,
     not_connected: (tool) => `Votre compte ${tool} n’est pas connecté.`,
+    not_configured: (tool) => `La connexion à ${tool} n’est pas encore prête. Réessayez plus tard.`,
+    no_site: () =>
+      "Votre compte Atlassian n’a aucun site Jira. Connectez-vous avec le compte que vous utilisez dans Jira.",
     access_denied: (tool) => `${tool} ne vous permet pas d’ouvrir ce tableau ou cette carte.`,
     provider_down: (tool) =>
       `${tool} n’est pas disponible pour le moment. Réessayez dans quelques minutes.`,

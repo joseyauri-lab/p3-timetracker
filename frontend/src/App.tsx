@@ -12,7 +12,8 @@ export function App() {
     <LanguageProvider>
       <Routes>
         <Route path="/" element={<Connect />} />
-        <Route path="/auth/callback" element={<AuthCallback />} />
+        <Route path="/auth/callback" element={<AuthCallback provider="trello" />} />
+        <Route path="/auth/jira/callback" element={<AuthCallback provider="jira" />} />
         <Route element={<SignedIn />}>
           <Route path="/boards" element={<Boards />} />
           <Route path="/boards/:boardId" element={<Board />} />

@@ -22,7 +22,7 @@ datasource db {
 // Aplicación externa de la que vienen los tableros y las actividades.
 enum Provider {
   trello
-  jira // todavía sin uso: la conexión con Jira llega en un PR posterior
+  jira
 }
 
 enum TimeEntryType {
@@ -40,7 +40,7 @@ enum Language {
 // La persona, sin depender de Trello ni de Jira.
 model User {
   id          Int      @id @default(autoincrement())
-  displayName String   @map("display_name")
+  displayName String   @map("display_name") // vacío si entró con Jira (ver ADR-0013)
   language    Language @default(en)
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
@@ -53,13 +53,15 @@ model User {
 
 // Cuenta de una persona en un proveedor. Una cuenta externa es de una sola persona.
 model Connection {
-  id                Int      @id @default(autoincrement())
-  userId            Int      @map("user_id")
+  id                Int       @id @default(autoincrement())
+  userId            Int       @map("user_id")
   provider          Provider
-  externalAccountId String   @map("external_account_id")
-  username          String
-  accessToken       String   @map("access_token") // cifrado en reposo — ver ADR-0006
-  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  externalAccountId String    @map("external_account_id")
+  username          String // vacío en Jira (ver ADR-0013)
+  accessToken       String    @map("access_token") // cifrado en reposo — ver ADR-0006
+  refreshToken      String?   @map("refresh_token") // solo Jira; cifrado igual
+  expiresAt         DateTime? @map("expires_at") @db.Timestamptz(3) // del accessToken; solo Jira
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id])
 
@@ -127,7 +129,8 @@ model TimeEntry {
   stoppedAt       DateTime?     @map("stopped_at") @db.Timestamptz(3)
   durationMinutes Int           @map("duration_minutes") // negativo si una corrección resta tiempo
   justificacion   String? // obligatoria si tipo = 'actualizacion'
-  synced          Boolean       @default(false) // si el comentario llegó al proveedor
+  synced          Boolean       @default(false) // si el comentario o registro de trabajo llegó al proveedor
+  worklogId       String?       @map("worklog_id") // registro de trabajo creado en Jira
   createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
 
   workItem WorkItem @relation(fields: [workItemId], references: [id])

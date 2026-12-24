@@ -56,6 +56,7 @@ interface CommentTexts {
   timer: (added: string, total: string) => string;
   manual: (change: string, total: string, reason: string) => string;
   expired: (total: string) => string;
+  worklog: (change: string, reason: string) => string; // en Jira, que ya lleva sus totales
 }
 
 const COMMENTS: Record<Language, CommentTexts> = {
@@ -66,6 +67,7 @@ const COMMENTS: Record<Language, CommentTexts> = {
       `⚠️ Timer closed automatically after running for more than ${TIMER_AUTO_CLOSE_HOURS}h. ` +
       `No time was added (the total is still ${total}). ` +
       `If the time was worked, add it with "Correct my time" and give the reason.`,
+    worklog: (change, reason) => `Time corrected: ${change}. Reason: ${reason}`,
   },
   fr: {
     timer: (added, total) => `⏱️ Temps enregistré : ${added} — Total : ${total}`,
@@ -74,6 +76,7 @@ const COMMENTS: Record<Language, CommentTexts> = {
       `⚠️ Chronomètre fermé automatiquement après plus de ${TIMER_AUTO_CLOSE_HOURS} h. ` +
       `Aucun temps n’a été ajouté (le total reste de ${total}). ` +
       `Si ce temps a bien été travaillé, ajoutez-le avec « Corriger mon temps » en indiquant le motif.`,
+    worklog: (change, reason) => `Temps corrigé : ${change}. Motif : ${reason}`,
   },
   es: {
     timer: (added, total) => `⏱️ Tiempo registrado: ${added} — Total: ${total}`,
@@ -82,6 +85,7 @@ const COMMENTS: Record<Language, CommentTexts> = {
       `⚠️ Cronómetro cerrado automáticamente tras más de ${TIMER_AUTO_CLOSE_HOURS} h en marcha. ` +
       `No se sumó tiempo (el total sigue en ${total}). ` +
       `Si ese tiempo sí se trabajó, agrégalo con "Corregir mi tiempo" indicando el motivo.`,
+    worklog: (change, reason) => `Tiempo corregido: ${change}. Motivo: ${reason}`,
   },
 };
 
@@ -96,4 +100,9 @@ export function buildAuditCommentText(record: TimeRecord, language: Language): s
     case "expired":
       return texts.expired(total);
   }
+}
+
+// Comentario del registro de trabajo en Jira que refleja una corrección.
+export function buildWorklogComment(deltaMinutes: number, reason: string, language: Language): string {
+  return COMMENTS[language].worklog(formatSignedHoursMinutes(deltaMinutes), reason);
 }

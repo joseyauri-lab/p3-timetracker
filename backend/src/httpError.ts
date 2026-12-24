@@ -1,7 +1,7 @@
 import type { ErrorCode } from "./errorCodes.js";
 
 // Error con una respuesta HTTP definida. `tool` es el nombre de la aplicación conectada
-// (Trello), para los mensajes que la mencionan.
+// (Trello o Jira), para los mensajes que la mencionan.
 export class HttpError extends Error {
   constructor(
     public status: number,

@@ -2,29 +2,79 @@ import type { Language, Provider } from "../../generated/prisma/client.js";
 
 // Lo que la app necesita de la aplicación donde están las tareas. El resto del
 // código habla con esta interfaz y no sabe si detrás está Trello o Jira.
-export interface TaskProvider {
+interface BaseProvider {
   label: string; // nombre para los mensajes
+  // Si el nombre y el usuario de cada persona se guardan en la base, o se le preguntan al
+  // proveedor cada vez que se muestran (ver ADR-0013).
+  storesNames: boolean;
+  // Página del proveedor donde la persona autoriza la app.
+  authorizeUrl(state: string | undefined): string;
+  // Cambia lo que el proveedor le entregó al navegador al autorizar por los tokens a guardar.
+  authenticate(grant: string): Promise<Tokens>;
+  // Solo si los tokens vencen. Falla con un rechazo cuando hay que volver a autorizar.
+  refresh?(refreshToken: string): Promise<Tokens>;
   getAccount(token: string): Promise<ExternalAccount>;
   // Tableros abiertos de los que la persona es miembro.
   getBoards(token: string): Promise<ExternalBoard[]>;
   // En el orden en que se ven en el tablero.
-  getColumns(boardExternalId: string, token: string): Promise<ExternalColumn[]>;
-  getOpenItems(boardExternalId: string, token: string): Promise<ExternalItem[]>;
-  getItem(itemExternalId: string, token: string): Promise<ExternalItem & { columnName: string | null }>;
-  // Deja constancia del tiempo en la tarea, a nombre del dueño del token y en su idioma.
-  recordTime(itemExternalId: string, record: TimeRecord, language: Language, token: string): Promise<void>;
+  getColumns(board: ExternalRef, token: string): Promise<ExternalColumn[]>;
+  getOpenItems(board: ExternalRef, token: string): Promise<ExternalItem[]>;
+  getItem(item: ExternalRef, token: string): Promise<ExternalItem & { columnName: string | null }>;
+}
+
+// Cómo queda el tiempo en la tarea, a nombre del dueño del token y en su idioma.
+export type TaskProvider = BaseProvider &
+  (
+    | {
+        // Un comentario por cada registro.
+        recordTime(item: ExternalRef, record: TimeRecord, language: Language, token: string): Promise<void>;
+        worklogs?: undefined;
+      }
+    | {
+        // Registros de trabajo con duración propia (ver worklogSync.ts).
+        worklogs: WorklogApi;
+      }
+  );
+
+export interface WorklogApi {
+  // El registro que ya se haya creado para ese registro de tiempo, si existe.
+  find(item: ExternalRef, entryId: number, startedAt: Date, token: string): Promise<string | null>;
+  create(item: ExternalRef, worklog: NewWorklog, token: string): Promise<string>;
+  getMinutes(item: ExternalRef, worklogId: string, token: string): Promise<number>; // 0 si ya no existe
+  setMinutes(item: ExternalRef, worklogId: string, minutes: number, comment: string, token: string): Promise<void>;
+  remove(item: ExternalRef, worklogId: string, token: string): Promise<void>;
+}
+
+export interface NewWorklog {
+  entryId: number;
+  startedAt: Date;
+  minutes: number;
+  comment: string;
+}
+
+export interface Tokens {
+  accessToken: string;
+  refreshToken?: string;
+  expiresAt?: Date;
+}
+
+// `site` distingue los sitios de Atlassian; en Trello está vacío. Las filas de `boards` y
+// `work_items` tienen esta forma.
+export interface ExternalRef {
+  site: string;
+  externalId: string;
 }
 
 export interface ExternalAccount {
   externalId: string;
-  username: string;
+  username: string; // el correo en Jira, que no tiene nombres de usuario
   displayName: string;
 }
 
-export interface ExternalBoard {
-  externalId: string;
+export interface ExternalBoard extends ExternalRef {
   name: string;
-  groupName: string | null; // workspace de Trello
+  key?: string; // clave del proyecto de Jira
+  groupName: string | null; // workspace de Trello o sitio de Jira
 }
 
 export interface ExternalColumn {
@@ -42,6 +92,7 @@ export interface ExternalItem {
   boardExternalId: string;
   columnId: string;
   name: string;
+  key?: string; // clave de la actividad en Jira, como IT-12
   closed: boolean;
   assignees: ExternalPerson[];
 }

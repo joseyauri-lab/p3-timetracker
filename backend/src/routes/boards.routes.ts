@@ -13,12 +13,13 @@ boardsRouter.get("/", async (_req, res: Response<unknown, AuthLocals>) => {
 
   const perConnection = await Promise.all(
     user.connections.map(async ({ provider }) => {
-      const { api, token } = openConnection(user.connections, provider);
+      const { api, token } = await openConnection(user.connections, provider);
       const boards = await api.getBoards(token);
       return Promise.all(
         boards.map(async (board) => ({
           id: (await saveBoard(provider, board)).id,
           name: board.name,
+          key: board.key ?? null,
           groupName: board.groupName,
         })),
       );

@@ -115,7 +115,7 @@ La definición exacta está en [`schema.prisma`](../backend/prisma/schema.prisma
 | Tabla | Guarda | Regla importante |
 |---|---|---|
 | `users` | La persona | No depende de Trello ni de Jira |
-| `connections` | Su cuenta en Trello o Jira, con el token cifrado (§8) | Una cuenta externa es de una sola persona |
+| `connections` | Su cuenta en Trello o Jira, con los tokens cifrados (§8) | Una cuenta externa es de una sola persona |
 | `sessions` | Sesiones abiertas y cuándo vencen | Solo se guarda el hash del identificador |
 | `boards` | Copia de los tableros vistos | Única por proveedor, sitio e id externo |
 | `work_items` | Copia de las tarjetas o actividades vistas | Única por proveedor, sitio e id externo |
@@ -129,7 +129,7 @@ El esquema `historico` conserva las horas anteriores a Supabase; la app no lo le
 
 ## 6. Requisitos funcionales — flujo paso a paso
 
-1. Usuario abre la app → elige Trello (o Jira, más adelante) y, si quiere, el idioma ([ADR-0011](adr/0011-tres-idiomas-y-eleccion-de-aplicacion.md)) → redirige al flujo de autorización de Trello → vuelve con un token.
+1. Usuario abre la app → elige Trello o Jira (para Jira, ver §7.6) y, si quiere, el idioma ([ADR-0011](adr/0011-tres-idiomas-y-eleccion-de-aplicacion.md)) → redirige al flujo de autorización de Trello → vuelve con un token.
 2. Backend guarda/actualiza el usuario y su token; frontend pasa a la pantalla de tableros.
 3. Backend llama `GET /1/members/me/boards?filter=open` → se listan los tableros abiertos de esa cuenta.
 4. Usuario elige un tablero → backend trae sus tarjetas.
@@ -165,6 +165,14 @@ Cada sesión (contabilizada o manual) se postea como **comentario** en la tarjet
 ### 7.5 Límites de la API
 
 Trello limita a ~300 solicitudes/10s por API key y ~100/10s por token — muy por encima de lo que un solo usuario interactivo puede generar. No requiere manejo especial en v1 más allá de reintentos simples ante error 429.
+
+### 7.6 Jira
+
+El resto de la app no sabe si detrás hay Trello o Jira: ambos cumplen la interfaz `TaskProvider` (`backend/src/services/providers/`). Las decisiones están en [ADR-0013](adr/0013-conexion-con-jira.md). En resumen:
+
+- **Entrada:** OAuth 2.0 (3LO). Atlassian vuelve a `/auth/jira/callback` con un código, que el servidor cambia por los tokens.
+- **Datos:** proyectos (`/project/search`), estados (`/project/{id}/statuses`) y actividades (`/search/jql`).
+- **Tiempo:** registros de trabajo (`/issue/{id}/worklog`), que envía `backend/src/services/worklogSync.ts`.
 
 ---
 

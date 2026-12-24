@@ -1,9 +1,10 @@
 import { createContext, useContext, useEffect, useState } from "react";
-import type { ActiveTimer } from "./api";
+import type { ActiveTimer, Provider } from "./api";
 
 // Lo que comparten las pantallas con sesión: los cronómetros en curso de la persona y el
 // aviso que queda después de guardar.
 export interface Workspace {
+  provider: Provider; // aplicación conectada
   timers: ActiveTimer[];
   startTimer: (cardId: number) => Promise<void>;
   stopTimer: (timer: ActiveTimer) => Promise<void>;

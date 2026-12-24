@@ -8,7 +8,7 @@ export class ApiError extends Error {
   code: string;
   tool: string;
 
-  constructor(code: string, tool = "Trello") {
+  constructor(code: string, tool = "") {
     super(code);
     this.code = code;
     this.tool = tool;
@@ -48,10 +48,20 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
   return res.json() as Promise<T>;
 }
 
-export interface Session {
+export type Provider = "trello" | "jira";
+
+export const TOOL_NAMES: Record<Provider, string> = { trello: "Trello", jira: "Jira" };
+
+export interface Account {
+  provider: Provider;
+  username: string; // en Jira, el correo; vacío si Jira no respondió
   displayName: string;
+}
+
+export interface Session {
+  userId: number;
   language: Language;
-  accounts: { provider: string; username: string }[];
+  accounts: Account[];
 }
 
 // La sesión abierta en este navegador, o null si no hay ninguna.
@@ -62,8 +72,11 @@ export function fetchSession(): Promise<Session | null> {
   });
 }
 
-export const trelloUsername = (session: Session) =>
-  session.accounts.find(({ provider }) => provider === "trello")?.username;
+// Cada entrada es con una sola cuenta, de Trello o de Jira.
+export const accountOf = (session: Session) => session.accounts[0]!;
+
+export const accountLabel = ({ provider, username, displayName }: Account) =>
+  provider === "trello" ? `@${username}` : username || displayName;
 
 export interface Person {
   name: string;

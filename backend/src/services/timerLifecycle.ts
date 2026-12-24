@@ -1,8 +1,10 @@
 import { prisma } from "../db/prisma.js";
 import { openConnection } from "./connections.js";
+import { getProvider } from "./providers/index.js";
 import type { TimeRecord } from "./providers/types.js";
 import { isTimerExpired } from "./timeService.js";
 import { getTotals } from "./workItems.js";
+import { syncWorklogs } from "./worklogSync.js";
 
 export interface ActiveTimers {
   mine: { entryId: number; startedAt: Date } | null;
@@ -63,18 +65,20 @@ export async function closeExpiredTimer(entryId: number): Promise<void> {
   await recordInProvider(entryId, { kind: "expired", totalMinutes });
 }
 
-// Deja constancia del registro en Trello (o Jira) con la cuenta de quien trabajó el
+// Deja constancia del registro en Trello o Jira con la cuenta de quien trabajó el
 // tiempo, aunque quien provoque el cierre de un cronómetro vencido sea otra persona.
 // Nunca falla: el tiempo ya quedó guardado, y si el proveedor está caído el registro
-// solo queda con `synced` en false (ver ADR-0002).
+// solo queda con `synced` en false (ver ADR-0002). A Jira se le vuelve a enviar después.
 export async function recordInProvider(entryId: number, record: TimeRecord): Promise<void> {
   try {
     const { workItem, user } = await prisma.timeEntry.findUniqueOrThrow({
       where: { id: entryId },
       include: { workItem: true, user: { include: { connections: true } } },
     });
-    const { api, token } = openConnection(user.connections, workItem.provider);
-    await api.recordTime(workItem.externalId, record, user.language, token);
+    const provider = getProvider(workItem.provider);
+    if (provider.worklogs !== undefined) return await syncWorklogs(workItem.id, user.id);
+    const { token } = await openConnection(user.connections, workItem.provider);
+    await provider.recordTime(workItem, record, user.language, token);
     await prisma.timeEntry.update({ where: { id: entryId }, data: { synced: true } });
   } catch (err) {
     console.error("No se pudo dejar constancia del tiempo en el proveedor:", err);

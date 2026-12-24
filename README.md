@@ -1,6 +1,6 @@
 # P3-TimeTracker
 
-Registro de tiempo por tarea, integrado directamente con Trello — sin planillas paralelas ni doble captura de datos.
+Registro de tiempo por tarea, integrado directamente con Trello y Jira — sin planillas paralelas ni doble captura de datos.
 
 ![Status](https://img.shields.io/badge/status-V1%20completa-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-blue)
@@ -50,14 +50,14 @@ Si vas a retomar o desplegar este proyecto sin haber estado en su desarrollo, es
 | Backend | Node.js + Express + TypeScript |
 | ORM | Prisma |
 | Base de datos | Postgres (Supabase; en desarrollo, el que trae Prisma) |
-| Integración | Trello REST API (OAuth + comentarios de auditoría) |
+| Integración | Trello REST API (comentarios de auditoría) y Jira Cloud REST API (registros de trabajo) |
 
 Detalle completo y justificación de cada elección en el documento de arquitectura.
 
 ## Arquitectura, en breve
 
 ```
-Frontend (SPA) ──▶ Backend (Express) ──▶ Trello REST API
+Frontend (SPA) ──▶ Backend (Express) ──▶ Trello / Jira REST API
                         │
                         ▼
                   Postgres (usuarios, tableros/tarjetas en caché, sesiones de tiempo)
@@ -67,10 +67,10 @@ El cronómetro vive en el backend (no solo en el navegador), así que cerrar la 
 
 ## Cómo se usa (flujo v1)
 
-1. Se elige dónde están las tareas (Trello; Jira, próximamente) y el idioma: inglés, francés o español → login con Trello → se listan los tableros abiertos de esa cuenta.
+1. Se elige dónde están las tareas (Trello o Jira) y el idioma: inglés, francés o español → login en su página → se listan los tableros abiertos de esa cuenta.
 2. Se elige un tablero → se ven sus tarjetas abiertas por columna, todas o solo las asignadas a ti.
 3. Se selecciona una tarjeta → se muestra tu tiempo, el de todos y dos opciones: **Iniciar cronómetro** o **Corregir mi tiempo** (ajuste manual con motivo obligatorio). Si ya tienes un cronómetro corriendo en la tarjeta, la app lo retoma en vez de ofrecer empezar uno nuevo.
-4. Al detener/confirmar, se guarda localmente y se postea un comentario de auditoría en la tarjeta de Trello. Un cronómetro olvidado por más de 12 horas se cierra solo, sin acreditar ese tiempo, dejando también su propio comentario de auditoría.
+4. Al detener/confirmar, se guarda localmente y se deja un comentario en la tarjeta de Trello o un registro de trabajo en la actividad de Jira. Un cronómetro olvidado por más de 12 horas se cierra solo, sin acreditar ese tiempo, dejando también su propio comentario de auditoría.
 
 ## Poner el proyecto en marcha
 
@@ -116,7 +116,7 @@ npm run dev                 # http://localhost:5173 (lleva /api al backend en el
 - [x] Checklist de seguridad pre-publicación: HTTPS (vía Render), rate limiting, protección contra login CSRF (`state`), API Key de Trello confirmada fuera del bundle del frontend (ver [ADR-0007](docs/adr/0007-checklist-de-seguridad-pre-publicacion.md))
 - [x] Sesiones en el servidor, un cronómetro por persona y corrección solo de las horas propias (ver [ADR-0010](docs/adr/0010-sesiones-en-el-servidor-y-uso-en-equipo.md))
 - [x] Pantalla inicial para elegir la aplicación, y app en inglés, francés y español (ver [ADR-0011](docs/adr/0011-tres-idiomas-y-eleccion-de-aplicacion.md))
-- [ ] Conexión con Jira
+- [x] Conexión con Jira (ver [ADR-0013](docs/adr/0013-conexion-con-jira.md))
 - [ ] **Fase 2** (fuera de alcance de v1): repositorio histórico por tablero completado
 
 ## Licencia

@@ -144,6 +144,7 @@ detectar este tipo de error antes de que lo haga Render, un paso más tarde.
    | `POSTGRES_URL` | La conexión **Session pooler** de Supabase, con la contraseña puesta (paso 2) |
    | `TRELLO_API_KEY` | La misma API Key de Trello que usas en dev (es a nivel de aplicación, no cambia por ambiente ni por usuario final — ver §5) |
    | `TRELLO_API_SECRET` | Idem |
+   | `JIRA_CLIENT_ID` / `JIRA_CLIENT_SECRET` | De la app registrada en Atlassian (§5.1). Sin ellas, Trello funciona y Jira avisa que no está lista |
    | `ENCRYPTION_KEY` | Una clave **nueva y distinta** para cada ambiente — genera cada una con `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` y nunca reutilices la de dev ni la de otro ambiente (ver [ADR-0006](adr/0006-cifrado-del-token-de-trello-en-reposo.md)) |
    | `FRONTEND_URL` | Al crear el backend todavía no existe el frontend — dejalo como `http://localhost:5173` de arranque y volvé a este paso para actualizarlo con la URL real una vez creado el Static Site (§4). No te saltes ese regreso: es a donde vuelve Trello después de autorizar, y si no empieza con `https://` la cookie de sesión queda sin protección. |
    | `PORT` | **No la agregues.** Render inyecta su propia `PORT` y controla el binding del puerto — setearla a mano puede romper el enrutamiento. `env.ts` ya lee `process.env.PORT` sin que haga falta declararla vos. |
@@ -241,6 +242,20 @@ UAT/Producción y no en dev.
 
 ---
 
+## 5.1 Jira: registrar la app en Atlassian
+
+Se hace una sola vez, en la [consola de Atlassian](https://developer.atlassian.com/console/myapps/):
+
+1. **Create → OAuth 2.0 integration**. Si pregunta el tipo de permiso, **Account-level**.
+2. **Permissions → Jira API → Add → Configure → Classic scopes**: `read:jira-work`, `write:jira-work` y `read:jira-user`.
+3. **Authorization → OAuth 2.0 (3LO)**: el Callback URL es `<FRONTEND_URL>/auth/jira/callback`, exacto.
+4. **Settings**: copia el Client ID y el Secret a `JIRA_CLIENT_ID` y `JIRA_CLIENT_SECRET` en el backend de Render.
+5. **Distribution → Sharing**: hasta activarlo, solo puede entrar quien registró la app.
+
+El sitio de Jira debe tener activo el seguimiento de tiempo. Si al entrar Atlassian dice que un administrador debe autorizar la app, lo resuelve el administrador del sitio.
+
+---
+
 ## 6. Resumen de variables de entorno por ambiente
 
 | Variable | Dev | UAT | Producción |
@@ -248,6 +263,7 @@ UAT/Producción y no en dev.
 | `POSTGRES_URL` | la de `.env.example` | Session pooler del proyecto de UAT | Session pooler del proyecto de Producción |
 | `SHADOW_POSTGRES_URL` | la de `.env.example` | (no se define) | (no se define) |
 | `TRELLO_API_KEY` / `TRELLO_API_SECRET` | igual en los 3 ambientes (a nivel app, no por usuario) | | |
+| `JIRA_CLIENT_ID` / `JIRA_CLIENT_SECRET` | una app de Atlassian por ambiente, porque cada una tiene su Callback URL | | |
 | `ENCRYPTION_KEY` | clave de dev | clave propia de UAT | clave propia de Producción — **las 3 distintas, nunca compartidas** |
 | `FRONTEND_URL` (backend) | `http://localhost:5173` | URL del Static Site de UAT | URL del Static Site de Producción |
 | `PORT` | (no se define — la usa `npm run dev` por defecto) | (no se define — Render la inyecta) | (no se define — Render la inyecta) |
@@ -264,6 +280,7 @@ Después de cada deploy a UAT o Producción, antes de darlo por bueno:
 - [ ] Entrar a un tablero → las tarjetas cargan con su tiempo acumulado (probablemente 0 la primera vez).
 - [ ] "Iniciar cronómetro" en una tarjeta de prueba → esperar **al menos 60-90 segundos reales** (no unos pocos segundos) → "Detener y guardar" → el total sube y aparece el comentario de auditoría en la tarjeta de Trello real, en el idioma elegido. Nota: la duración se redondea al minuto más cercano (una sesión de prueba de pocos segundos redondea a `+00h 00m` — es el comportamiento esperado, no un error; para ver el acumulado subir de forma clara, la sesión de prueba tiene que durar 30 segundos o más).
 - [ ] "Corregir mi tiempo" con un motivo → tu tiempo se reemplaza por el valor indicado (no se suma), y el de otras personas no cambia.
+- [ ] Lo mismo eligiendo Jira: aparecen tus proyectos, y al detener el cronómetro se ve el tiempo en el registro de trabajo de la actividad.
 - [ ] "Cerrar sesión" → vuelve al inicio, y al abrir `/boards` pide entrar de nuevo.
 
 ---
@@ -304,6 +321,8 @@ Después de cada deploy a UAT o Producción, antes de darlo por bueno:
 | Login funciona en dev pero no en UAT/Producción | Falta agregar el dominio a Allowed Origins en Trello (§5) — recordá que esto se configura una vez por dominio, no por usuario |
 | Después de autorizar en Trello, la app dice que el navegador no guardó la sesión, o vuelve al inicio | Falta la regla `/api/*` o está después de `/*` (§4), o el navegador tiene bloqueadas las cookies |
 | Al conectar aparece "Something went wrong on our side" y el backend no muestra errores | Lo mismo: `/api/*` no llega al backend y Render responde con la página (§4) |
+| Atlassian muestra un error de `redirect_uri` al elegir Jira | El Callback URL no es exactamente `<FRONTEND_URL>/auth/jira/callback` (§5.1) |
+| Al volver de Atlassian la app dice que Jira no está disponible | El Client ID o el Secret están mal copiados; el log del backend dice `invalid_client` o similar |
 | La primera carga (o el primer clic en Trello) tarda 50 segundos o más | Comportamiento normal del free tier de Render tras 15 min sin tráfico (§8) — esperá antes de asumir que algo falló |
 | `git status` muestra archivos sin subir después de haber hecho `commit`/`push` | Casi seguro que esos comandos se corrieron desde `backend/` o `frontend/` en vez de la raíz del repo — `git add`/`commit`/`push` siempre desde la raíz (§1.1); verificá con `pwd` |
 | El cronómetro visual muestra brevemente un número negativo antes de acomodarse | Cosmético — puede pasar por una fracción de segundo entre que se registra el inicio y el primer tic del reloj visual; ya está resuelto acotando el cálculo a un mínimo de 0 (`formatClock` en `format.ts`). El dato real (el que se guarda y audita) siempre lo calcula el servidor, nunca este reloj visual |
