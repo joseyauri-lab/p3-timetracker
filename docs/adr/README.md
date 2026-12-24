@@ -15,6 +15,7 @@ Cada archivo de esta carpeta documenta **una** decisión técnica importante: el
 | [0009](0009-postgres-en-supabase.md) | Postgres en Supabase como base de datos, con tablas que no dependen de Trello |
 | [0010](0010-sesiones-en-el-servidor-y-uso-en-equipo.md) | Sesiones en el servidor, varias personas por tarjeta y corrección solo de las horas propias |
 | [0011](0011-tres-idiomas-y-eleccion-de-aplicacion.md) | Tres idiomas (inglés por defecto) y elección de Trello o Jira al entrar |
+| [0012](0012-elegir-la-cuenta-en-cada-entrada.md) | Elegir la cuenta en cada entrada, y sesiones que terminan al cerrar el navegador |
 
 La identidad visual personal del proyecto es también una decisión deliberada, pero se documenta aparte en [`docs/estilo-visual.md`](../estilo-visual.md) (paleta, tipografía, dónde se aplica cada una) — un ADR es para decisiones técnicas/arquitectónicas, no para especificaciones de diseño visual.
 

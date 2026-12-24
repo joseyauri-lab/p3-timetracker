@@ -12,8 +12,9 @@ export const es: Messages = {
     title: "¿Dónde llevas tus tareas?",
     intro: "Conecta Trello o Jira y registra tu tiempo en los tableros que ya usas.",
     trelloNote: "El tiempo se agrega como comentario en la tarjeta",
-    continueAs: (account) => `Continuar como ${account}`,
-    otherAccount: "Usar otra cuenta de Trello",
+    signedOut:
+      "Cerraste la sesión. Trello puede seguir abierto en este navegador: para usar otra cuenta, abre Trello, cambia de cuenta desde el menú de tu foto y vuelve aquí.",
+    openTrello: "Abrir Trello",
     trelloOpening: "Abriendo Trello…",
     jiraNote: "El tiempo se agrega al registro de trabajo de la tarea",
     comingSoon: "Próximamente",
@@ -22,6 +23,9 @@ export const es: Messages = {
   },
   callback: {
     connecting: "Conectando con Trello…",
+    connectedAs: "Trello conectó esta cuenta:",
+    continue: "Ir a mis tableros",
+    otherAccount: "Usar otra cuenta",
     noToken: "Trello no completó la conexión. Intenta conectarte de nuevo.",
     badState:
       "No pudimos comprobar que esta conexión viene de Trello. Intenta conectarte de nuevo.",

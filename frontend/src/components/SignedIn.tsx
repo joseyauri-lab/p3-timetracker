@@ -105,7 +105,7 @@ export function SignedIn() {
   async function signOut() {
     try {
       await apiFetch("/api/auth/logout", { method: "POST" });
-      navigate("/", { replace: true });
+      navigate("/", { replace: true, state: "signedOut" });
     } catch {
       // Ir al inicio daría a entender que la sesión se cerró, y sigue abierta.
       window.scrollTo(0, 0);

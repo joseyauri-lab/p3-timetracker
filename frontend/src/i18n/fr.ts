@@ -13,8 +13,9 @@ export const fr: Messages = {
     intro:
       "Connectez Trello ou Jira et suivez votre temps sur les tableaux que vous utilisez déjà.",
     trelloNote: "Le temps est ajouté en commentaire sur la carte",
-    continueAs: (account) => `Continuer avec ${account}`,
-    otherAccount: "Utiliser un autre compte Trello",
+    signedOut:
+      "La session est fermée. Trello est peut-être encore ouvert dans ce navigateur : pour utiliser un autre compte, ouvrez Trello, changez de compte depuis le menu de votre photo, puis revenez ici.",
+    openTrello: "Ouvrir Trello",
     trelloOpening: "Ouverture de Trello…",
     jiraNote: "Le temps est ajouté au journal de travail de la tâche",
     comingSoon: "Bientôt disponible",
@@ -23,6 +24,9 @@ export const fr: Messages = {
   },
   callback: {
     connecting: "Connexion à Trello…",
+    connectedAs: "Trello a connecté ce compte :",
+    continue: "Voir mes tableaux",
+    otherAccount: "Utiliser un autre compte",
     noToken: "Trello n’a pas terminé la connexion. Essayez de vous reconnecter.",
     badState:
       "Impossible de vérifier que cette connexion vient de Trello. Essayez de vous reconnecter.",

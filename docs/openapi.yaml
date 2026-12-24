@@ -62,7 +62,7 @@ components:
       type: apiKey
       in: cookie
       name: p3tt_session
-      description: Cookie HttpOnly. Vence tras 30 días sin uso.
+      description: Cookie HttpOnly. Termina al cerrar el navegador o tras 12 horas sin uso.
 
   schemas:
     Error:

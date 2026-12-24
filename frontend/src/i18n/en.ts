@@ -12,8 +12,9 @@ export const en = {
     title: "Where do you keep your tasks?",
     intro: "Connect Trello or Jira and track time on the boards you already use.",
     trelloNote: "Time is added to the card as a comment",
-    continueAs: (account: string) => `Continue as ${account}`,
-    otherAccount: "Use another Trello account",
+    signedOut:
+      "You are signed out. Trello may still be open in this browser: to use a different account, open Trello, switch accounts from the menu on your picture, and come back here.",
+    openTrello: "Open Trello",
     trelloOpening: "Opening Trello…",
     jiraNote: "Time is added to the task’s work log",
     comingSoon: "Coming soon",
@@ -22,6 +23,9 @@ export const en = {
   },
   callback: {
     connecting: "Connecting to Trello…",
+    connectedAs: "Trello connected this account:",
+    continue: "Go to my boards",
+    otherAccount: "Use another account",
     noToken: "Trello did not complete the connection. Try connecting again.",
     badState: "We could not verify that this connection came from Trello. Try connecting again.",
     noCookie: "Your browser did not save the session. Check that it allows cookies and try again.",
