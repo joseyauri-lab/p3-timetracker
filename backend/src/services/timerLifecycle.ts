@@ -1,12 +1,12 @@
 import { prisma } from "../db/prisma.js";
-import { postAuditComment } from "./trelloClient.js";
-import { isTimerExpired, buildTimeoutAuditCommentText } from "./timeService.js";
-import { getAccumulated } from "./workItems.js";
+import { openConnection } from "./connections.js";
+import type { TimeRecord } from "./providers/types.js";
+import { isTimerExpired } from "./timeService.js";
+import { getTotals } from "./workItems.js";
 
-export interface ActiveTimerInfo {
-  entryId: number;
-  startedAt: Date;
-  isMine: boolean; // false si lo inició otra persona: se muestra, pero no se puede detener
+export interface ActiveTimers {
+  mine: { entryId: number; startedAt: Date } | null;
+  others: number; // cuántas otras personas están contabilizando en la misma tarea
 }
 
 // No existe ningún job/cron corriendo en segundo plano en este proyecto (eso
@@ -19,84 +19,78 @@ export interface ActiveTimerInfo {
 // costo real (no hay ningún proceso vivo), y se cierra en cuanto alguien la
 // vuelve a consultar.
 //
-// Devuelve el cronómetro activo vigente (si hay uno y no venció), o null si
-// no hay ninguno abierto o si el que había se acaba de cerrar por vencido.
-export async function checkActiveTimer(
-  workItemId: number,
-  userId: number,
-  trelloToken: string,
-): Promise<ActiveTimerInfo | null> {
-  return (await getActiveTimers([workItemId], userId, trelloToken)).get(workItemId) ?? null;
-}
-
-// Lo mismo para varias actividades a la vez, con una sola consulta. Las que no
-// tienen cronómetro vigente no aparecen en el resultado.
-export async function getActiveTimers(
-  workItemIds: number[],
-  userId: number,
-  trelloToken: string,
-): Promise<Map<number, ActiveTimerInfo>> {
+// Devuelve los cronómetros vigentes de cada tarea, por id. Cada persona tiene el suyo,
+// y varias pueden contabilizar la misma tarea a la vez (ver ADR-0010). Las tareas sin
+// ninguno no aparecen en el resultado.
+export async function getActiveTimers(workItemIds: number[], userId: number): Promise<Map<number, ActiveTimers>> {
   const openEntries = await prisma.timeEntry.findMany({
     where: { workItemId: { in: workItemIds }, tipo: "contabilizado", stoppedAt: null },
-    orderBy: { startedAt: "asc" }, // si hubiera más de uno, queda el más reciente
   });
 
-  const active = new Map<number, ActiveTimerInfo>();
+  const active = new Map<number, ActiveTimers>();
   for (const { id, workItemId, startedAt, userId: ownerId } of openEntries) {
     if (!startedAt) continue;
     if (isTimerExpired(startedAt)) {
-      await closeExpiredTimer(id, trelloToken);
-    } else {
-      active.set(workItemId, { entryId: id, startedAt, isMine: ownerId === userId });
+      await closeExpiredTimer(id);
+      continue;
     }
+    const timers = active.get(workItemId) ?? { mine: null, others: 0 };
+    if (ownerId === userId) timers.mine = { entryId: id, startedAt };
+    else timers.others++;
+    active.set(workItemId, timers);
   }
   return active;
 }
 
-// Cierra un cronómetro vencido con duración 0: el acumulado de la tarjeta NO se
-// toca, solo queda la marca de auditoría en Trello. Se usa tanto al consultar la
-// tarjeta como cuando alguien le da "Detener" pasado el tope (ver ADR-0004).
-export async function closeExpiredTimer(
-  entryId: number,
-  trelloToken: string,
-): Promise<void> {
-  // El filtro `stoppedAt: null` hace que solo una request lo cierre (y comente en
-  // Trello) si varias lo encuentran vencido a la vez.
+export async function getItemTimers(workItemId: number, userId: number): Promise<ActiveTimers> {
+  return (await getActiveTimers([workItemId], userId)).get(workItemId) ?? { mine: null, others: 0 };
+}
+
+// Cierra un cronómetro vencido con duración 0: el acumulado NO se toca, solo queda la
+// marca de auditoría en el proveedor. Se usa tanto al consultar la tarea como cuando
+// alguien le da "Detener" pasado el tope (ver ADR-0004).
+export async function closeExpiredTimer(entryId: number): Promise<void> {
+  // El filtro `stoppedAt: null` hace que solo una request lo cierre (y comente en el
+  // proveedor) si varias lo encuentran vencido a la vez.
   const closed = await prisma.timeEntry.updateMany({
     where: { id: entryId, stoppedAt: null },
     data: { stoppedAt: new Date(), durationMinutes: 0 },
   });
   if (closed.count === 0) return;
 
+  const { workItemId, userId } = await prisma.timeEntry.findUniqueOrThrow({ where: { id: entryId } });
+  const { totalMinutes } = await getTotals(workItemId, userId);
+  await recordInProvider(entryId, { kind: "expired", totalMinutes });
+}
+
+// Deja constancia del registro en Trello (o Jira) con la cuenta de quien trabajó el
+// tiempo, aunque quien provoque el cierre de un cronómetro vencido sea otra persona.
+// Nunca falla: el tiempo ya quedó guardado, y si el proveedor está caído el registro
+// solo queda con `synced` en false (ver ADR-0002).
+export async function recordInProvider(entryId: number, record: TimeRecord): Promise<void> {
   try {
-    const { workItem } = await prisma.timeEntry.findUniqueOrThrow({
+    const { workItem, user } = await prisma.timeEntry.findUniqueOrThrow({
       where: { id: entryId },
-      include: { workItem: true },
+      include: { workItem: true, user: { include: { connections: true } } },
     });
-    const accumulated = await getAccumulated(workItem.id);
-    await postAuditComment(workItem.externalId, buildTimeoutAuditCommentText(accumulated), trelloToken);
+    const { api, token } = openConnection(user.connections, workItem.provider);
+    await api.recordTime(workItem.externalId, record, token);
     await prisma.timeEntry.update({ where: { id: entryId }, data: { synced: true } });
-  } catch (trelloErr) {
-    console.error("No se pudo postear el comentario de auditoría del cierre automático:", trelloErr);
+  } catch (err) {
+    console.error("No se pudo dejar constancia del tiempo en el proveedor:", err);
   }
 }
 
-// Un tablero puede tener varias tarjetas y, en casos válidos aunque poco
-// frecuentes, más de una con el cronómetro corriendo al mismo tiempo (por
-// ejemplo dos personas trabajando cosas distintas del mismo tablero). Para
-// la pantalla de "Tus tableros" no hace falta saber cuáles tarjetas están
-// activas, solo si el tablero tiene AL MENOS una — por eso esto se resuelve
-// contra la caché local (no hace falta volver a pedirle las tarjetas a
-// Trello tablero por tablero) y de paso aplica el mismo cierre por abandono
-// de 12h, para no marcar como "en curso" algo que ya venció.
-export async function getBoardIdsWithActiveTimers(
-  userId: number,
-  trelloToken: string,
-): Promise<Set<string>> {
-  const openItems = await prisma.workItem.findMany({
-    where: { provider: "trello", timeEntries: { some: { tipo: "contabilizado", stoppedAt: null } } },
-    select: { id: true, board: { select: { externalId: true } } },
+// De estos tableros, en cuáles tiene la persona algún cronómetro corriendo. Se resuelve
+// contra la copia local, sin pedirle las tarjetas al proveedor tablero por tablero.
+export async function getBoardIdsWithMyTimers(boardIds: number[], userId: number): Promise<Set<number>> {
+  const items = await prisma.workItem.findMany({
+    where: {
+      boardId: { in: boardIds },
+      timeEntries: { some: { userId, tipo: "contabilizado", stoppedAt: null } },
+    },
+    select: { id: true, boardId: true },
   });
-  const active = await getActiveTimers(openItems.map((item) => item.id), userId, trelloToken);
-  return new Set(openItems.filter((item) => active.has(item.id)).map((item) => item.board.externalId));
+  const active = await getActiveTimers(items.map((item) => item.id), userId);
+  return new Set(items.filter((item) => active.get(item.id)?.mine).map((item) => item.boardId));
 }

@@ -106,12 +106,7 @@ cd "/d/jlye/OneDrive/PortafolioIT/P3-TimeTracker/frontend"
 npm install
 ```
 
-**3.3 — Crea su archivo de configuración:**
-```
-cp .env.example .env
-```
-
-**3.4 — Préndelo:**
+**3.3 — Préndelo:**
 ```
 npm run dev
 ```

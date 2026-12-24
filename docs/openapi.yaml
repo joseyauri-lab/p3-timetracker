@@ -10,29 +10,24 @@ info:
 
     Contexto necesario para leer este contrato:
 
-    - Todos los endpoints (salvo `/auth/trello/authorize-url`) requieren el
-      header `x-trello-token` con el token de Trello del usuario en texto plano
-      (así viaja en cada request; en la base de datos se guarda cifrado — ver
-      [ADR-0006](adr/0006-cifrado-del-token-de-trello-en-reposo.md)). Todavía no
-      hay un mecanismo de sesión propio (ver el TODO en `boards.routes.ts`), así
-      que no hay un esquema de autenticación Bearer/cookie que documentar aquí
-      más allá de ese header.
-    - El backend valida ese token contra Trello y de ahí obtiene quién es el
-      usuario; un `userId` enviado por el cliente se ignora. Ver
-      [ADR-0008](adr/0008-identidad-verificada-y-detener-idempotente.md). Si
-      Trello niega el acceso se responde `403`, y si no está disponible, `503`.
+    - Salvo los de `/auth`, todos los endpoints requieren la cookie de sesión que
+      entrega `POST /auth/trello/session`. El token de Trello no vuelve a salir del
+      servidor — ver [ADR-0010](adr/0010-sesiones-en-el-servidor-y-uso-en-equipo.md).
+    - Quién es la persona sale de la sesión; un `userId` enviado por el cliente se
+      ignora. Si Trello niega el acceso se responde `403`, y si no está disponible,
+      `503`. Si la persona revocó el acceso, la sesión termina y se responde `401`.
+    - Los ids de tableros y tarjetas son los de esta base, no los de Trello.
     - No se escribe ningún Custom Field de Trello — se evaluó y se descartó,
       ver [ADR-0005](adr/0005-descartar-custom-field-de-trello.md). El único
       efecto que esta app produce en Trello es un comentario de auditoría por
       cada sesión de tiempo.
-    - El cronómetro puede "resumirse": si ya hay un `TimeEntry` abierto para la
-      tarjeta (no venció el límite de 12h, ver
+    - El cronómetro puede "resumirse": si la persona ya tiene un `TimeEntry` abierto
+      en la tarjeta (no venció el límite de 12h, ver
       [ADR-0004](adr/0004-limite-12h-cronometros-abandonados.md)), los
       endpoints que listan/leen tarjetas y `POST /timer/start` lo devuelven en
       vez de crear uno nuevo.
-    - Toda la API está detrás de rate limiting (300 req/15min por IP; 20
-      req/15min sobre `POST /auth/trello/session` en particular) — ver
-      [ADR-0007](adr/0007-checklist-de-seguridad-pre-publicacion.md). Un
+    - Toda la API está detrás de rate limiting (300 req/15min por persona, o por IP
+      si no hay sesión; 20 intentos fallidos/15min sobre `POST /auth/trello/session`). Un
       cliente que exceda el límite recibe `429` con
       `{ "error": "Demasiadas solicitudes..." }`, no documentado como
       respuesta explícita en cada endpoint de abajo por brevedad, pero se
@@ -63,14 +58,11 @@ tags:
 
 components:
   securitySchemes:
-    trelloUserToken:
+    session:
       type: apiKey
-      in: header
-      name: x-trello-token
-      description: >
-        Token de Trello del usuario, obtenido por el flujo de `/auth/trello/authorize-url`.
-        No es un token propio de esta app — es el token de Trello tal cual, reenviado en
-        cada request.
+      in: cookie
+      name: p3tt_session
+      description: Cookie HttpOnly. Vence tras 30 días sin uso.
 
   schemas:
     Error:
@@ -80,29 +72,23 @@ components:
           type: string
       required: [error]
 
-    TrelloBoard:
+    Board:
       type: object
       properties:
         id:
-          type: string
-          example: "5f8a1b2c3d4e5f6a7b8c9d0e"
+          type: integer
         name:
           type: string
-        closed:
-          type: boolean
-        idOrganization:
+        groupName:
           type: string
           nullable: true
-        organizationName:
-          type: string
-          nullable: true
-          description: Nombre del workspace, resuelto por el backend (no viene crudo de Trello en esta forma)
-        hasActiveTimer:
+          description: Nombre del workspace de Trello
+        hasMyTimer:
           type: boolean
-          description: true si al menos una tarjeta del tablero tiene un cronómetro corriendo (ver ADR-0004)
-      required: [id, name, closed, idOrganization, hasActiveTimer]
+          description: true si la persona tiene un cronómetro corriendo en alguna tarjeta del tablero
+      required: [id, name, groupName, hasMyTimer]
 
-    TrelloList:
+    Column:
       type: object
       properties:
         id:
@@ -111,73 +97,62 @@ components:
           type: string
       required: [id, name]
 
-    ActiveTimerInfo:
+    Totals:
       type: object
-      nullable: true
-      description: Presente solo si la tarjeta tiene un cronómetro corriendo (no vencido)
+      description: Suma de los registros de la tarjeta en la base local (ver ADR-0002)
       properties:
-        entryId:
+        myMinutes:
+          type: integer
+          description: Tiempo de la persona
+        totalMinutes:
+          type: integer
+          description: Tiempo de todas las personas
+      required: [myMinutes, totalMinutes]
+
+    Card:
+      allOf:
+        - $ref: "#/components/schemas/Totals"
+        - type: object
+          properties:
+            id:
+              type: integer
+            name:
+              type: string
+            columnId:
+              type: string
+              description: Solo en la lista de tarjetas
+            timers:
+              type: object
+              description: Cronómetros vigentes (no vencidos) en la tarjeta
+              properties:
+                mine:
+                  type: object
+                  nullable: true
+                  properties:
+                    entryId:
+                      type: integer
+                    startedAt:
+                      type: string
+                      format: date-time
+                  required: [entryId, startedAt]
+                others:
+                  type: integer
+                  description: Cuántas otras personas están contabilizando
+              required: [mine, others]
+          required: [id, name, timers]
+
+    StartedTimer:
+      type: object
+      properties:
+        id:
           type: integer
         startedAt:
           type: string
           format: date-time
-        isMine:
+        resumed:
           type: boolean
-          description: false si lo inició otra persona (no se puede detener)
-      required: [entryId, startedAt, isMine]
-
-    CardWithTime:
-      type: object
-      properties:
-        id:
-          type: string
-        name:
-          type: string
-        idList:
-          type: string
-        closed:
-          type: boolean
-        listName:
-          type: string
-          description: Nombre de la columna, resuelto por el backend
-        accumulatedMinutes:
-          type: integer
-          description: Fuente de verdad local (CardCache), no un valor leído de Trello — ver ADR-0002
-        activeTimer:
-          $ref: "#/components/schemas/ActiveTimerInfo"
-      required: [id, name, idList, closed, listName, accumulatedMinutes]
-
-    TimeEntry:
-      type: object
-      properties:
-        id:
-          type: integer
-        cardId:
-          type: string
-        userId:
-          type: integer
-        tipo:
-          type: string
-          enum: [contabilizado, actualizacion]
-        startedAt:
-          type: string
-          format: date-time
-          nullable: true
-        stoppedAt:
-          type: string
-          format: date-time
-          nullable: true
-        durationMinutes:
-          type: integer
-          description: >
-            Para "contabilizado": la duración de esa sesión. Para "actualizacion": el
-            delta resultante (nuevo total - total anterior), no el total en sí — ver ADR-0003.
-        justificacion:
-          type: string
-          nullable: true
-        syncedToTrello:
-          type: boolean
-      required: [id, cardId, userId, tipo, durationMinutes, syncedToTrello]
+          description: true si ya estaba corriendo
+      required: [id, startedAt, resumed]
 
 paths:
   /auth/trello/authorize-url:
@@ -186,8 +161,7 @@ paths:
       summary: URL de autorización de Trello
       description: >
         Devuelve la URL a la que el frontend debe redirigir para iniciar el login
-        (flujo simple de token de Trello — no requiere el header x-trello-token,
-        es el único endpoint público de la API).
+        (flujo simple de token de Trello — no requiere sesión).
       security: [] # público a propósito, no un olvido — ver la nota de arriba
       parameters:
         - name: state
@@ -218,11 +192,11 @@ paths:
   /auth/trello/session:
     post:
       tags: [auth]
-      summary: Crea o actualiza el usuario local a partir de un token de Trello
+      summary: Inicia sesión con un token de Trello
       description: >
         El frontend llama esto tras recibir el token en el fragmento de la URL
         (#token=...) que devuelve el redirect de Trello. El token se guarda
-        cifrado en reposo (ver ADR-0006); nunca se persiste en texto plano.
+        cifrado en reposo (ver ADR-0006). Responde con la cookie de sesión.
       security: [] # el token viaja en el body, no como header de autenticación de este request
       requestBody:
         required: true
@@ -236,17 +210,15 @@ paths:
               required: [token]
       responses:
         "200":
-          description: Usuario creado/actualizado
+          description: Sesión iniciada
           content:
             application/json:
               schema:
                 type: object
                 properties:
-                  userId:
-                    type: integer
-                  username:
+                  displayName:
                     type: string
-                required: [userId, username]
+                required: [displayName]
         "400":
           description: Falta el token en el body
           content:
@@ -254,12 +226,46 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
 
+  /auth/session:
+    get:
+      tags: [auth]
+      summary: Quién tiene la sesión abierta
+      security:
+        - session: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  displayName:
+                    type: string
+                required: [displayName]
+        "401":
+          description: No hay sesión o terminó
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /auth/logout:
+    post:
+      tags: [auth]
+      summary: Cierra la sesión en el servidor y borra la cookie
+      security:
+        - session: []
+      responses:
+        "200":
+          description: Cerrada, o no había ninguna
+
   /boards:
     get:
       tags: [boards]
       summary: Lista los tableros abiertos del usuario
       security:
-        - trelloUserToken: []
+        - session: []
       responses:
         "200":
           description: OK
@@ -268,9 +274,9 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: "#/components/schemas/TrelloBoard"
+                  $ref: "#/components/schemas/Board"
         "401":
-          description: Falta el header x-trello-token, o Trello no reconoce el token
+          description: No hay sesión o terminó
           content:
             application/json:
               schema:
@@ -281,13 +287,13 @@ paths:
       tags: [cards]
       summary: Lista las tarjetas abiertas de un tablero, agrupadas por columna
       security:
-        - trelloUserToken: []
+        - session: []
       parameters:
         - name: boardId
           in: path
           required: true
           schema:
-            type: string
+            type: integer
       responses:
         "200":
           description: OK
@@ -296,17 +302,17 @@ paths:
               schema:
                 type: object
                 properties:
-                  lists:
+                  columns:
                     type: array
                     items:
-                      $ref: "#/components/schemas/TrelloList"
+                      $ref: "#/components/schemas/Column"
                   cards:
                     type: array
                     items:
-                      $ref: "#/components/schemas/CardWithTime"
-                required: [lists, cards]
+                      $ref: "#/components/schemas/Card"
+                required: [columns, cards]
         "401":
-          description: Falta el header x-trello-token, o Trello no reconoce el token
+          description: No hay sesión o terminó
           content:
             application/json:
               schema:
@@ -317,27 +323,27 @@ paths:
       tags: [cards]
       summary: Detalle de una tarjeta puntual (pantalla Contabilizar/Actualizar)
       security:
-        - trelloUserToken: []
+        - session: []
       parameters:
         - name: boardId
           in: path
           required: true
           schema:
-            type: string
+            type: integer
         - name: cardId
           in: path
           required: true
           schema:
-            type: string
+            type: integer
       responses:
         "200":
           description: OK
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/CardWithTime"
+                $ref: "#/components/schemas/Card"
         "401":
-          description: Falta el header x-trello-token, o Trello no reconoce el token
+          description: No hay sesión o terminó
           content:
             application/json:
               schema:
@@ -348,11 +354,11 @@ paths:
       tags: [timer]
       summary: Arranca (o retoma) el cronómetro server-side para una tarjeta
       description: >
-        Si ya hay un cronómetro vigente para esta tarjeta (dos pestañas, doble clic,
-        u otra sesión), devuelve ese existente (`resumed: true`) en vez de crear uno
+        Cada persona tiene su propio cronómetro. Si ya tiene uno vigente en esta
+        tarjeta (dos pestañas, doble clic), devuelve ese (`resumed: true`) en vez de crear uno
         duplicado — ver ADR-0004.
       security:
-        - trelloUserToken: []
+        - session: []
       requestBody:
         required: true
         content:
@@ -361,39 +367,23 @@ paths:
               type: object
               properties:
                 cardId:
-                  type: string
+                  type: integer
               required: [cardId]
       responses:
         "200":
-          description: Ya había un cronómetro corriendo para esta tarjeta — se devuelve ese
+          description: La persona ya tenía un cronómetro corriendo en esta tarjeta — se devuelve ese
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  id:
-                    type: integer
-                  startedAt:
-                    type: string
-                    format: date-time
-                  resumed:
-                    type: boolean
-                    enum: [true]
-                required: [id, startedAt, resumed]
+                $ref: "#/components/schemas/StartedTimer"
         "201":
           description: Cronómetro nuevo creado
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/TimeEntry"
-        "400":
-          description: Falta cardId o no es válido
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
+                $ref: "#/components/schemas/StartedTimer"
         "401":
-          description: Falta el header x-trello-token, o Trello no reconoce el token
+          description: No hay sesión o terminó
           content:
             application/json:
               schema:
@@ -404,8 +394,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
-        "409":
-          description: Otra persona ya tiene un cronómetro corriendo en esta tarjeta
+        "404":
+          description: No existe esa tarjeta
           content:
             application/json:
               schema:
@@ -419,10 +409,10 @@ paths:
         La duración se calcula siempre como (ahora - startedAt) en el servidor, nunca
         contando ticks del cliente. Postea el comentario de auditoría en Trello
         (best-effort: si Trello falla, la request igual responde 200 — el registro ya
-        quedó guardado localmente con `syncedToTrello: false`). Es idempotente: si ya
+        quedó guardado localmente con `synced: false`). Es idempotente: si ya
         estaba detenido, responde 200 con el mismo registro, sin volver a sumar.
       security:
-        - trelloUserToken: []
+        - session: []
       requestBody:
         required: true
         content:
@@ -440,16 +430,16 @@ paths:
             application/json:
               schema:
                 allOf:
-                  - $ref: "#/components/schemas/TimeEntry"
+                  - $ref: "#/components/schemas/Totals"
                   - type: object
                     properties:
-                      accumulatedMinutes:
+                      durationMinutes:
                         type: integer
                       expired:
                         type: boolean
                         description: >
                           true si pasó el tope de 12h y se cerró sin acreditar
-                          tiempo (ADR-0004); ausente en un cierre normal
+                          tiempo (ADR-0004)
         "400":
           description: Falta entryId, o la entrada no tiene un cronómetro en curso
           content:
@@ -457,7 +447,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "401":
-          description: Falta el header x-trello-token, o Trello no reconoce el token
+          description: No hay sesión o terminó
           content:
             application/json:
               schema:
@@ -478,13 +468,14 @@ paths:
   /time/manual:
     post:
       tags: [time]
-      summary: Ajusta manualmente el acumulado de una tarjeta (Actualizar)
+      summary: Corrige el tiempo propio en una tarjeta (Actualizar)
       description: >
-        A diferencia del cronómetro (que siempre suma), esto REEMPLAZA el acumulado
-        total por `totalMinutes` — ver ADR-0003. Requiere justificación no vacía.
+        A diferencia del cronómetro (que siempre suma), esto REEMPLAZA el tiempo
+        de la persona en la tarjeta por `myMinutes`, sin tocar el de los demás — ver
+        ADR-0003 y ADR-0010. Requiere justificación no vacía.
         Postea el comentario de auditoría en Trello (best-effort, igual que /timer/stop).
       security:
-        - trelloUserToken: []
+        - session: []
       requestBody:
         required: true
         content:
@@ -493,13 +484,13 @@ paths:
               type: object
               properties:
                 cardId:
-                  type: string
-                totalMinutes:
+                  type: integer
+                myMinutes:
                   type: integer
                   minimum: 0
                 justificacion:
                   type: string
-              required: [cardId, totalMinutes, justificacion]
+              required: [cardId, myMinutes, justificacion]
       responses:
         "201":
           description: Creado
@@ -507,19 +498,19 @@ paths:
             application/json:
               schema:
                 allOf:
-                  - $ref: "#/components/schemas/TimeEntry"
+                  - $ref: "#/components/schemas/Totals"
                   - type: object
                     properties:
-                      accumulatedMinutes:
+                      durationMinutes:
                         type: integer
         "400":
-          description: Faltan campos, totalMinutes inválido, o justificación vacía
+          description: Faltan campos, myMinutes inválido, o justificación vacía
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "401":
-          description: Falta el header x-trello-token, o Trello no reconoce el token
+          description: No hay sesión o terminó
           content:
             application/json:
               schema:

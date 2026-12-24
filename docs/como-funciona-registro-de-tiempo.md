@@ -48,12 +48,12 @@ La base de datos tiene tres tablas relacionadas: `boards` → `work_items` → `
 
 | Método + ruta | Qué hace |
 |---|---|
-| `GET /api/boards` | Trae los tableros de Trello y los guarda en caché local |
-| `GET /api/boards/:boardId/cards` | Trae las tarjetas del tablero, las guarda en caché, y les agrega el minuto acumulado de la base local |
+| `GET /api/boards` | Trae los tableros de Trello y los guarda en caché local. Sus ids, y los de las tarjetas, son los de esta base, no los de Trello |
+| `GET /api/boards/:boardId/cards` | Trae las tarjetas del tablero, las guarda en caché, y les agrega el tiempo propio y el de todos, de la base local |
 | `GET /api/boards/:boardId/cards/:cardId` | Detalle de una tarjeta puntual — la pantalla de Contabilizar/Actualizar |
 | `POST /api/timer/start` | Crea una entrada de tiempo con hora de inicio |
 | `POST /api/timer/stop` | Solo para quien lo inició, y una sola vez aunque la orden llegue repetida ([ADR-0008](adr/0008-identidad-verificada-y-detener-idempotente.md)). Calcula la duración, suma el acumulado local, y postea el comentario de auditoría en Trello |
-| `POST /api/time/manual` | Ajuste manual con justificación obligatoria; suma el acumulado y postea el comentario en Trello |
+| `POST /api/time/manual` | Reemplaza el tiempo propio en la tarjeta, con justificación obligatoria; postea el comentario en Trello |
 
 ## 6. Llamadas reales a la API de Trello
 
@@ -89,13 +89,13 @@ Decisión de diseño deliberada: si Trello está caído o da un error, la app **
 
 Al principio, el modal del cronómetro decía "cerrar esta pestaña no lo pierde" — cierto a medias: el dato (`TimeEntry.startedAt`) sí sobrevivía en la base, pero la pantalla nunca preguntaba si ya había uno abierto, así que siempre volvía a mostrar los botones de inicio. Esto se corrigió con dos piezas que trabajan juntas:
 
-**a) Resume real.** Cada vez que se consulta una tarjeta (`GET /api/boards/:boardId/cards/:cardId`) o la lista de tarjetas de un tablero (`GET /api/boards/:boardId/cards`), el backend busca si existe un `TimeEntry` con `startedAt` puesto y `stoppedAt` vacío para esa tarjeta. Si existe, lo devuelve como `activeTimer`. El frontend, al recibirlo, salta directo a la pantalla de conteo (`CardDetail.tsx`) en vez de mostrar los botones — ya no depende de que el navegador "recuerde" nada, la fuente de verdad es siempre la base de datos.
+**a) Resume real.** Cada vez que se consulta una tarjeta (`GET /api/boards/:boardId/cards/:cardId`) o la lista de tarjetas de un tablero (`GET /api/boards/:boardId/cards`), el backend busca si existe un `TimeEntry` con `startedAt` puesto y `stoppedAt` vacío para esa tarjeta. Si la persona tiene uno, lo devuelve en `timers.mine`; en `timers.others` dice cuántas personas más están contabilizando. El frontend, al recibirlo, salta directo a la pantalla de conteo (`CardDetail.tsx`) en vez de mostrar los botones — ya no depende de que el navegador "recuerde" nada, la fuente de verdad es siempre la base de datos.
 
-**b) Cierre automático por abandono (tope de 12 horas).** Un `TimeEntry` abierto no es un proceso corriendo — es solo una fila con una fecha de inicio, no consume CPU ni memoria mientras nadie lo mira. El riesgo real no es de recursos del servidor, sino de **datos**: si alguien olvida detenerlo, la tarjeta terminaría mostrando semanas acumuladas que nadie trabajó. Por eso, la misma consulta que busca el `activeTimer` (`checkActiveTimer` en `timerLifecycle.ts`) también revisa cuánto lleva abierto: si pasó el tope (`TIMER_AUTO_CLOSE_HOURS = 12`), lo cierra ahí mismo con duración **cero** — no se acredita ningún tiempo — y postea un comentario de auditoría en Trello (⚠️) para que el supervisor pueda preguntar qué pasó. Si el trabajo sí se hizo, la corrección se hace a mano con "Actualizar" (que ya exige justificación). Este diseño evita dos problemas a la vez: que alguien use un olvido para sumar horas no trabajadas, y que un `TimeEntry` quede abierto para siempre sin que nadie se entere.
+**b) Cierre automático por abandono (tope de 12 horas).** Un `TimeEntry` abierto no es un proceso corriendo — es solo una fila con una fecha de inicio, no consume CPU ni memoria mientras nadie lo mira. El riesgo real no es de recursos del servidor, sino de **datos**: si alguien olvida detenerlo, la tarjeta terminaría mostrando semanas acumuladas que nadie trabajó. Por eso, la misma consulta que busca los cronómetros (`getActiveTimers` en `timerLifecycle.ts`) también revisa cuánto lleva abierto: si pasó el tope (`TIMER_AUTO_CLOSE_HOURS = 12`), lo cierra ahí mismo con duración **cero** — no se acredita ningún tiempo — y postea un comentario de auditoría en Trello (⚠️) para que el supervisor pueda preguntar qué pasó. Si el trabajo sí se hizo, la corrección se hace a mano con "Actualizar" (que ya exige justificación). Este diseño evita dos problemas a la vez: que alguien use un olvido para sumar horas no trabajadas, y que un `TimeEntry` quede abierto para siempre sin que nadie se entere.
 
 No hay ningún job ni cron corriendo en segundo plano — eso tendría un costo de infraestructura fuera del alcance de este proyecto. La revisión ocurre "de paso" (lazy) cada vez que alguien consulta una tarjeta o un tablero; si nadie vuelve a mirarla, el registro simplemente queda abierto en la base (sin costo) hasta la próxima visita.
 
-**c) Marca visual.** La lista de tarjetas (`Cards.tsx`) también recibe el mismo `activeTimer` por tarjeta, y muestra una etiqueta "En curso" (mismo estilo que el chip de la pantalla de login) para que sea fácil detectar de un vistazo qué tarjeta quedó con el cronómetro corriendo, sin tener que entrar a cada una.
+**c) Marca visual.** La lista de tarjetas (`Cards.tsx`) también recibe los mismos `timers` por tarjeta, y muestra una etiqueta "En curso" (mismo estilo que el chip de la pantalla de login) para que sea fácil detectar de un vistazo qué tarjeta quedó con el cronómetro corriendo, sin tener que entrar a cada una.
 
 ## 10. Qué queda pendiente
 

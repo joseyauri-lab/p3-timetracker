@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { apiFetch } from "../lib/api";
-import { setSession } from "../lib/session";
 
 // Trello redirige aquí después de que el usuario autoriza la app, con el
 // token en el FRAGMENTO de la URL (después del #), no en query params —
@@ -32,14 +31,18 @@ export function AuthCallback() {
       return;
     }
 
-    apiFetch<{ userId: number; username: string }>("/api/auth/trello/session", {
-      method: "POST",
-      body: JSON.stringify({ token }),
-    })
-      .then(({ username }) => {
-        setSession(token, username);
-        navigate("/boards", { replace: true });
-      })
+    // Quita el token de la barra de direcciones y del historial.
+    window.history.replaceState(null, "", window.location.pathname);
+
+    apiFetch("/api/auth/trello/session", { method: "POST", body: JSON.stringify({ token }) })
+      // Comprueba que el navegador guardó la cookie: si no, la siguiente pantalla
+      // volvería al inicio sin explicar por qué.
+      .then(() =>
+        apiFetch("/api/auth/session").catch(() => {
+          throw new Error("Tu navegador no guardó la sesión. Revisa que permita cookies e intenta de nuevo.");
+        }),
+      )
+      .then(() => navigate("/boards", { replace: true }))
       .catch((err) => {
         setError(err instanceof Error ? err.message : "No se pudo completar el login");
       });

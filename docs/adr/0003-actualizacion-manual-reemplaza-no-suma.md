@@ -1,6 +1,6 @@
 # ADR-0003: La actualización manual reemplaza el total acumulado, no lo suma
 
-- **Estado:** Aceptada
+- **Estado:** Aceptada. Desde el [ADR-0010](0010-sesiones-en-el-servidor-y-uso-en-equipo.md), lo que se reemplaza es el tiempo propio, no el de todos.
 - **Fecha:** 2026-09-05
 
 ## Contexto

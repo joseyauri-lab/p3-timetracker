@@ -39,12 +39,8 @@ export function encrypt(plainText: string): string {
   return [iv.toString("hex"), authTag.toString("hex"), encrypted.toString("hex")].join(":");
 }
 
-// Descifra un valor generado por encrypt(). Hoy ningún endpoint necesita
-// llamar a esto (el token siempre llega en cada request por el header
-// x-trello-token — ver docs/como-funciona-registro-de-tiempo.md), pero se
-// deja implementado y probado para cuando haga falta (por ejemplo, un futuro
-// proceso en segundo plano que necesite el token de un usuario sin depender
-// de que esa persona tenga la pestaña abierta).
+// Descifra un valor generado por encrypt(). Se usa en el momento de llamar a Trello
+// en nombre de la persona (ver connections.ts).
 export function decrypt(cipherText: string): string {
   const [ivHex, authTagHex, dataHex] = cipherText.split(":");
   if (!ivHex || !authTagHex || !dataHex) {

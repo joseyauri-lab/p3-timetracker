@@ -15,7 +15,7 @@ Formato: `Como <rol>, quiero <acción>, para <beneficio>` + criterios de aceptac
 - Al hacer clic en "Conectar con Trello", soy redirigido a la pantalla oficial de autorización de Trello.
 - Si apruebo el acceso, vuelvo a la app ya con sesión iniciada, sin pasos adicionales.
 - Cada usuario autoriza con su propia cuenta — nadie necesita pedir o generar un token manualmente (ver `docs/adr/` para el porqué del flujo elegido).
-- Mi token de acceso se guarda cifrado en el servidor, nunca en texto plano (ver ADR-0006).
+- Mi token de Trello no queda en el navegador; se guarda cifrado en el servidor, nunca en texto plano (ver ADR-0006).
 
 ---
 
@@ -48,14 +48,15 @@ Formato: `Como <rol>, quiero <acción>, para <beneficio>` + criterios de aceptac
 - Al presionar "Contabilizar", arranca un cronómetro visible en pantalla completa.
 - La duración real se calcula en el servidor (`ahora − hora de inicio`), nunca contando el tiempo transcurrido en el navegador — cerrar la pestaña no altera el cálculo final.
 - Al presionar "Detener", el tiempo transcurrido (redondeado a minutos) se suma al acumulado de la tarjeta.
+- Varias personas pueden contabilizar la misma tarjeta a la vez, cada una con su cronómetro.
 - Se puede tener más de una tarjeta contabilizando en paralelo (caso válido aunque poco frecuente — ver HU-08).
 
 ### HU-05 — Actualizar el tiempo manualmente, con justificación obligatoria
-**Como** usuario, **quiero** corregir el tiempo acumulado de una tarjeta a mano cuando me olvidé de detener el cronómetro, **para** que el registro final sea correcto sin perder trazabilidad de por qué cambió.
+**Como** usuario, **quiero** corregir a mano mi tiempo en una tarjeta cuando me olvidé de detener el cronómetro, **para** que el registro final sea correcto sin perder trazabilidad de por qué cambió.
 
 **Criterios de aceptación:**
-- El formulario de "Actualizar" muestra el tiempo acumulado actual como referencia antes de pedir el nuevo valor.
-- El valor ingresado **reemplaza** el acumulado total — no se suma al existente.
+- El formulario de "Actualizar" muestra mi tiempo actual como referencia antes de pedir el nuevo valor.
+- El valor ingresado **reemplaza** mi tiempo — no se suma al existente, y no cambia las horas de otras personas.
 - La justificación es un campo de texto obligatorio; no se puede enviar vacío.
 - Queda guardada la diferencia entre el valor anterior y el nuevo, para que el historial siga siendo legible como una sucesión de cambios.
 
@@ -77,8 +78,8 @@ Formato: `Como <rol>, quiero <acción>, para <beneficio>` + criterios de aceptac
 **Como** usuario con varias tarjetas o tableros, **quiero** ver una marca visual en cualquier tarjeta o tablero que tenga un cronómetro corriendo, **para** ubicarlo sin tener que entrar a cada uno.
 
 **Criterios de aceptación:**
-- Una tarjeta con cronómetro activo muestra una etiqueta "En curso" en la lista de tarjetas.
-- Un tablero con al menos una tarjeta en curso muestra la misma marca en la lista de tableros.
+- Una tarjeta donde tengo un cronómetro activo muestra una etiqueta "En curso" en la lista de tarjetas. Si es de otra persona, lo dice en un texto aparte.
+- Un tablero con al menos una tarjeta mía en curso muestra la misma marca en la lista de tableros.
 - Desde la pantalla del cronómetro, hay un enlace para volver a la lista de tarjetas sin detener el cronómetro activo (para poder atender otra tarjeta en paralelo).
 
 ---

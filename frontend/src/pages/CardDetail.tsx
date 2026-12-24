@@ -1,24 +1,21 @@
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { TimerModal } from "../components/TimerModal";
 import { ManualUpdateForm } from "../components/ManualUpdateForm";
 import { apiFetch } from "../lib/api";
-import { getTrelloToken } from "../lib/session";
 import { formatMinutes } from "../lib/format";
 
 type Mode = "idle" | "tracking" | "manual";
 
-interface ActiveTimerInfo {
-  entryId: number;
-  startedAt: string;
-  isMine: boolean;
+interface Totals {
+  myMinutes: number;
+  totalMinutes: number; // entre todas las personas
 }
 
-interface TrelloCardWithTime {
-  id: string;
+interface Card extends Totals {
+  id: number;
   name: string;
-  accumulatedMinutes: number;
-  activeTimer: ActiveTimerInfo | null;
+  timers: { mine: { entryId: number; startedAt: string } | null; others: number };
 }
 
 interface TimeEntry {
@@ -28,9 +25,8 @@ interface TimeEntry {
 
 export function CardDetail() {
   const { boardId, cardId } = useParams();
-  const navigate = useNavigate();
 
-  const [card, setCard] = useState<TrelloCardWithTime | null>(null);
+  const [card, setCard] = useState<Card | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -40,23 +36,16 @@ export function CardDetail() {
   const [saving, setSaving] = useState(false);
   const [expiredNotice, setExpiredNotice] = useState(false);
 
-  const trelloToken = getTrelloToken();
-
   useEffect(() => {
-    if (!trelloToken) {
-      navigate("/", { replace: true });
-      return;
-    }
-
-    apiFetch<TrelloCardWithTime>(`/api/boards/${boardId}/cards/${cardId}`, { trelloToken })
+    apiFetch<Card>(`/api/boards/${boardId}/cards/${cardId}`)
       .then((data) => {
         setCard(data);
-        // Resume real: si el backend nos dice que ya hay un cronómetro
-        // vigente para esta tarjeta (no venció el tope de horas), volvemos
+        // Resume real: si el backend nos dice que la persona ya tiene un
+        // cronómetro vigente en esta tarjeta (no venció el tope de horas), volvemos
         // directo a la pantalla de conteo en vez de mostrar los botones.
-        if (data.activeTimer?.isMine) {
-          setActiveEntryId(data.activeTimer.entryId);
-          setStartedAt(new Date(data.activeTimer.startedAt));
+        if (data.timers.mine) {
+          setActiveEntryId(data.timers.mine.entryId);
+          setStartedAt(new Date(data.timers.mine.startedAt));
           setMode("tracking");
         }
       })
@@ -64,20 +53,21 @@ export function CardDetail() {
         setError(err instanceof Error ? err.message : "No se pudo cargar la tarjeta");
       })
       .finally(() => setLoading(false));
-    // Solo al montar / si cambia la tarjeta — no queremos re-pedir en cada render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [boardId, cardId]);
 
+  function showTotals({ myMinutes, totalMinutes }: Totals) {
+    setCard((prev) => prev && { ...prev, myMinutes, totalMinutes });
+  }
+
   async function handleStart() {
-    if (!trelloToken || !cardId) return;
+    if (!card) return;
     setExpiredNotice(false);
     setSaving(true); // evita que un doble clic inicie dos cronómetros
     setError(null);
     try {
       const entry = await apiFetch<TimeEntry>("/api/timer/start", {
         method: "POST",
-        trelloToken,
-        body: JSON.stringify({ cardId }),
+        body: JSON.stringify({ cardId: card.id }),
       });
       setActiveEntryId(entry.id);
       setStartedAt(new Date(entry.startedAt));
@@ -90,17 +80,16 @@ export function CardDetail() {
   }
 
   async function handleStop() {
-    if (!trelloToken || !activeEntryId) return;
+    if (!activeEntryId) return;
     setSaving(true);
     setError(null);
     try {
-      const updated = await apiFetch<{ accumulatedMinutes: number; expired?: boolean }>("/api/timer/stop", {
+      const updated = await apiFetch<Totals & { expired: boolean }>("/api/timer/stop", {
         method: "POST",
-        trelloToken,
         body: JSON.stringify({ entryId: activeEntryId }),
       });
-      setCard((prev) => (prev ? { ...prev, accumulatedMinutes: updated.accumulatedMinutes } : prev));
-      setExpiredNotice(updated.expired === true);
+      showTotals(updated);
+      setExpiredNotice(updated.expired);
       setMode("idle");
       setStartedAt(null);
       setActiveEntryId(null);
@@ -113,19 +102,18 @@ export function CardDetail() {
     }
   }
 
-  // La actualización manual reemplaza el acumulado total (no lo suma) — ver
-  // docs/como-funciona-registro-de-tiempo.md.
-  async function handleManualSubmit(nuevoTotalMinutos: number, justificacion: string) {
-    if (!trelloToken || !cardId) return;
+  // La actualización manual reemplaza el tiempo propio (no lo suma, ni toca el de los
+  // demás) — ver docs/como-funciona-registro-de-tiempo.md.
+  async function handleManualSubmit(myMinutes: number, justificacion: string) {
+    if (!card) return;
     setSaving(true);
     setError(null);
     try {
-      const updated = await apiFetch<{ accumulatedMinutes: number }>("/api/time/manual", {
+      const updated = await apiFetch<Totals>("/api/time/manual", {
         method: "POST",
-        trelloToken,
-        body: JSON.stringify({ cardId, totalMinutes: nuevoTotalMinutos, justificacion }),
+        body: JSON.stringify({ cardId: card.id, myMinutes, justificacion }),
       });
-      setCard((prev) => (prev ? { ...prev, accumulatedMinutes: updated.accumulatedMinutes } : prev));
+      showTotals(updated);
       setExpiredNotice(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo guardar la actualización manual");
@@ -169,8 +157,11 @@ export function CardDetail() {
       <h1 className="mb-2 break-words font-heading text-2xl font-semibold">
         {card?.name ?? `Tarjeta ${cardId}`}
       </h1>
-      <p className="mb-6 text-ink-soft">
-        Tiempo acumulado hasta ahora: <strong className="font-mono text-ink">{formatMinutes(card?.accumulatedMinutes ?? 0)}</strong>
+      <p className="text-ink-soft">
+        Tu tiempo: <strong className="font-mono text-ink">{formatMinutes(card?.myMinutes ?? 0)}</strong>
+      </p>
+      <p className="mb-6 text-sm text-ink-soft">
+        Entre todos: <span className="font-mono">{formatMinutes(card?.totalMinutes ?? 0)}</span>
       </p>
 
       {error && <p className="mb-4 text-red-600">{error}</p>}
@@ -182,9 +173,12 @@ export function CardDetail() {
         </p>
       )}
 
-      {card?.activeTimer && !card.activeTimer.isMine && (
+      {card != null && card.timers.others > 0 && (
         <p className="mb-4 rounded-lg bg-warm-tint p-3 text-sm text-warm-dark">
-          Otra persona está contabilizando tiempo en esta tarjeta. Podrás iniciar el tuyo cuando termine.
+          {card.timers.others === 1
+            ? "Otra persona está contabilizando esta tarjeta."
+            : `Otras ${card.timers.others} personas están contabilizando esta tarjeta.`}{" "}
+          Puedes contabilizar tu tiempo a la vez.
         </p>
       )}
 
@@ -192,7 +186,7 @@ export function CardDetail() {
         <div className="flex flex-wrap gap-3">
           <button
             onClick={handleStart}
-            disabled={saving || (card?.activeTimer != null && !card.activeTimer.isMine)}
+            disabled={saving}
             className="rounded-lg bg-primary px-5 py-3 font-medium text-white transition-colors hover:bg-primary-dark disabled:opacity-60"
           >
             Contabilizar
@@ -209,7 +203,7 @@ export function CardDetail() {
 
       {mode === "manual" && (
         <ManualUpdateForm
-          currentAccumulatedMinutes={card?.accumulatedMinutes ?? 0}
+          currentMinutes={Math.max(0, card?.myMinutes ?? 0)}
           onSubmit={handleManualSubmit}
           onCancel={() => setMode("idle")}
         />

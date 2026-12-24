@@ -1,11 +1,10 @@
 import express from "express";
-import cors from "cors";
-import { env } from "./config/env.js";
 import { authRouter } from "./routes/auth.routes.js";
 import { boardsRouter } from "./routes/boards.routes.js";
 import { cardsRouter } from "./routes/cards.routes.js";
 import { timerRouter } from "./routes/timer.routes.js";
 import { errorHandler } from "./middleware/errorHandler.js";
+import { loadSession } from "./middleware/session.js";
 import { apiRateLimiter, authRateLimiter } from "./middleware/rateLimit.js";
 
 export const app = express();
@@ -19,18 +18,19 @@ export const app = express();
 // afecta nada porque no hay header X-Forwarded-* que leer.
 app.set("trust proxy", 1);
 
-// CORS: un único origen permitido (el frontend de este mismo ambiente, ver
-// docs/despliegue.md), nunca "*" — y explícito en métodos/headers en vez de
-// aceptar cualquiera, aunque hoy la app solo use GET/POST y dos headers.
-app.use(
-  cors({
-    origin: env.frontendUrl,
-    methods: ["GET", "POST"],
-    allowedHeaders: ["Content-Type", "x-trello-token"],
-  }),
-);
 app.use(express.json());
-app.use("/api", apiRateLimiter);
+
+// Sin CORS a propósito: el navegador llega a la API por el mismo dominio del frontend
+// (la regla /api/* de Render, o el proxy de Vite en desarrollo), así que ningún otro
+// sitio necesita permiso para llamarla (ver ADR-0010).
+//
+// Las respuestas son de cada persona y pasan por la red de distribución del frontend:
+// `no-store` impide que alguien reciba la copia guardada de otro.
+app.use("/api", (_req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  next();
+});
+app.use("/api", loadSession, apiRateLimiter);
 
 app.get("/health", (_req, res) => {
   res.json({ status: "ok" });

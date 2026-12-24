@@ -1,6 +1,6 @@
 # ADR-0006: Cifrar el token de Trello en reposo
 
-- **Estado:** Aceptada
+- **Estado:** Aceptada. Desde el [ADR-0010](0010-sesiones-en-el-servidor-y-uso-en-equipo.md), la app sí descifra este token para llamar a Trello; ya no llega en cada request.
 - **Fecha:** 2026-09-12
 
 ## Contexto

@@ -1,30 +1,27 @@
-import { rateLimit } from "express-rate-limit";
+import { ipKeyGenerator, rateLimit } from "express-rate-limit";
 
-// Ver checklist de seguridad en docs/arquitectura-y-requisitos.md §8 y
-// docs/adr/0007-checklist-de-seguridad-pre-publicacion.md — límites generosos
-// a propósito (esto es una app de un solo usuario por instancia, no un
-// servicio multi-tenant de alto tráfico), pensados para frenar abuso
-// automatizado (bots probando el endpoint público de login, o alguien
-// scrapeando la API), no para limitar uso normal.
-
-// Límite general para toda la API — cualquier endpoint que no tenga uno más
-// estricto cae acá.
-export const apiRateLimiter = rateLimit({
+// Ver docs/adr/0007-checklist-de-seguridad-pre-publicacion.md y ADR-0010. Los límites
+// son generosos a propósito: frenan abuso automatizado, no el uso normal.
+const common = {
   windowMs: 15 * 60 * 1000, // 15 minutos
-  limit: 300,
   standardHeaders: "draft-8", // agrega los headers RateLimit-* de la IETF
   legacyHeaders: false,
+} as const;
+
+// Límite general. Con sesión se cuenta por persona: toda una oficina sale a internet
+// con la misma IP, y a través de la regla /api/* de Render la IP puede ser compartida.
+export const apiRateLimiter = rateLimit({
+  ...common,
+  limit: 300,
+  keyGenerator: (req, res) => (res.locals.user ? `user:${res.locals.user.id}` : ipKeyGenerator(req.ip ?? "")),
   message: { error: "Demasiadas solicitudes. Intenta de nuevo en unos minutos." },
 });
 
-// Límite más estricto para el intercambio de token con Trello (POST
-// /auth/trello/session): es el endpoint que valida un token contra la API de
-// Trello y crea/actualiza un usuario — el que más vale la pena frenar ante un
-// intento de fuerza bruta o un token robado siendo probado repetidamente.
+// Más estricto para el inicio de sesión, donde alguien podría probar tokens robados.
+// Solo cuenta los intentos fallidos, así un equipo entero puede entrar a la vez.
 export const authRateLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
+  ...common,
   limit: 20,
-  standardHeaders: "draft-8",
-  legacyHeaders: false,
-  message: { error: "Demasiados intentos de conexión con Trello. Intenta de nuevo en unos minutos." },
+  skipSuccessfulRequests: true,
+  message: { error: "Demasiados intentos de conexión. Intenta de nuevo en unos minutos." },
 });

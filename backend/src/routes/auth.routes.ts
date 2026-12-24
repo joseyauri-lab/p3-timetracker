@@ -1,6 +1,9 @@
-import { Router } from "express";
+import { Router, type Response } from "express";
 import { env } from "../config/env.js";
-import { verifyTrelloToken } from "../services/userService.js";
+import { HttpError } from "../httpError.js";
+import { requireSession, type AuthLocals } from "../middleware/session.js";
+import { endSession, startSession } from "../services/sessionService.js";
+import { signIn } from "../services/userService.js";
 
 export const authRouter = Router();
 
@@ -31,18 +34,23 @@ authRouter.get("/trello/authorize-url", (req, res) => {
 });
 
 // El frontend recibe el token en el fragmento de la URL (#token=...) tras el
-// redirect de Trello y lo manda aquí para crear/actualizar el usuario local.
-authRouter.post("/trello/session", async (req, res, next) => {
-  try {
-    const { token } = req.body as { token?: string };
-    if (!token || typeof token !== "string") {
-      res.status(400).json({ error: "Falta el token de Trello en el body" });
-      return;
-    }
+// redirect de Trello y lo manda aquí una sola vez. A partir de ahí el token vive
+// cifrado en el servidor y el navegador solo tiene la cookie de sesión.
+authRouter.post("/trello/session", async (req, res) => {
+  const token: unknown = req.body?.token;
+  if (!token || typeof token !== "string") throw new HttpError(400, "Falta el token de Trello en el body");
 
-    const user = await verifyTrelloToken(token);
-    res.json({ userId: user.id, username: user.username });
-  } catch (err) {
-    next(err);
-  }
+  const user = await signIn("trello", token);
+  await startSession(req, res, user.id);
+  res.json({ displayName: user.displayName });
+});
+
+// Dice si hay una sesión vigente, y de quién.
+authRouter.get("/session", requireSession, (_req, res: Response<unknown, AuthLocals>) => {
+  res.json({ displayName: res.locals.user.displayName });
+});
+
+authRouter.post("/logout", async (req, res) => {
+  await endSession(req, res);
+  res.json({ ok: true });
 });

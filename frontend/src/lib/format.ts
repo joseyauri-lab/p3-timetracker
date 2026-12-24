@@ -8,3 +8,8 @@ export function formatMinutes(totalMinutes: number): string {
   const minutes = safeMinutes % 60;
   return `${String(hours).padStart(2, "0")}h ${String(minutes).padStart(2, "0")}m`;
 }
+
+// Aviso de que otras personas están contabilizando la misma tarjeta.
+export function othersLabel(count: number): string {
+  return count === 1 ? "Otra persona en curso" : `Otras ${count} personas en curso`;
+}
