@@ -14,7 +14,7 @@ export const apiRateLimiter = rateLimit({
   ...common,
   limit: 300,
   keyGenerator: (req, res) => (res.locals.user ? `user:${res.locals.user.id}` : ipKeyGenerator(req.ip ?? "")),
-  message: { error: "Demasiadas solicitudes. Intenta de nuevo en unos minutos." },
+  message: { code: "too_many_requests" },
 });
 
 // Más estricto para el inicio de sesión, donde alguien podría probar tokens robados.
@@ -23,5 +23,5 @@ export const authRateLimiter = rateLimit({
   ...common,
   limit: 20,
   skipSuccessfulRequests: true,
-  message: { error: "Demasiados intentos de conexión. Intenta de nuevo en unos minutos." },
+  message: { code: "too_many_sign_ins" },
 });

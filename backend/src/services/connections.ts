@@ -8,17 +8,18 @@ import { ProviderError, type TaskProvider } from "./providers/types.js";
 export interface ProviderAccess {
   api: TaskProvider;
   token: string;
+  accountId: string; // id de la persona en el proveedor
 }
 
 export function openConnection(connections: Connection[], provider: Provider): ProviderAccess {
   const api = getProvider(provider);
   const connection = connections.find((c) => c.provider === provider);
-  if (!connection) throw new HttpError(403, `No tienes conectada tu cuenta de ${api.label}`);
+  if (!connection) throw new HttpError(403, "not_connected", api.label);
   try {
-    return { api, token: decrypt(connection.accessToken) };
+    return { api, token: decrypt(connection.accessToken), accountId: connection.externalAccountId };
   } catch {
     // Cambió ENCRYPTION_KEY o el dato se dañó: al volver a entrar se guarda de nuevo.
-    throw new HttpError(401, `Vuelve a conectar tu cuenta de ${api.label}.`);
+    throw new HttpError(401, "reconnect", api.label);
   }
 }
 

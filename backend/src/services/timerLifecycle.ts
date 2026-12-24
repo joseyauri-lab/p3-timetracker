@@ -74,23 +74,24 @@ export async function recordInProvider(entryId: number, record: TimeRecord): Pro
       include: { workItem: true, user: { include: { connections: true } } },
     });
     const { api, token } = openConnection(user.connections, workItem.provider);
-    await api.recordTime(workItem.externalId, record, token);
+    await api.recordTime(workItem.externalId, record, user.language, token);
     await prisma.timeEntry.update({ where: { id: entryId }, data: { synced: true } });
   } catch (err) {
     console.error("No se pudo dejar constancia del tiempo en el proveedor:", err);
   }
 }
 
-// De estos tableros, en cuáles tiene la persona algún cronómetro corriendo. Se resuelve
-// contra la copia local, sin pedirle las tarjetas al proveedor tablero por tablero.
-export async function getBoardIdsWithMyTimers(boardIds: number[], userId: number): Promise<Set<number>> {
-  const items = await prisma.workItem.findMany({
-    where: {
-      boardId: { in: boardIds },
-      timeEntries: { some: { userId, tipo: "contabilizado", stoppedAt: null } },
-    },
-    select: { id: true, boardId: true },
+// Los cronómetros en curso de la persona en todos sus tableros, del más antiguo al más
+// reciente.
+export async function getMyTimers(userId: number) {
+  const open = await prisma.timeEntry.findMany({
+    where: { userId, tipo: "contabilizado", stoppedAt: null },
+    select: { workItem: { select: { id: true, name: true, boardId: true } } },
+    orderBy: { startedAt: "asc" },
   });
-  const active = await getActiveTimers(items.map((item) => item.id), userId);
-  return new Set(items.filter((item) => active.get(item.id)?.mine).map((item) => item.boardId));
+  const active = await getActiveTimers(open.map(({ workItem }) => workItem.id), userId);
+  return open.flatMap(({ workItem: { id, name, boardId } }) => {
+    const mine = active.get(id)?.mine;
+    return mine ? [{ ...mine, cardId: id, cardName: name, boardId }] : [];
+  });
 }

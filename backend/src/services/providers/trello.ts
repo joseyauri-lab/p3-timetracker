@@ -25,9 +25,14 @@ interface TrelloCard {
   idList: string;
   idBoard: string;
   closed: boolean;
+  members?: { id: string; fullName?: string; username: string }[];
 }
 
-const CARD_FIELDS = "id,name,idList,idBoard,closed";
+const CARD_PARAMS = {
+  fields: "id,name,idList,idBoard,closed",
+  members: "true",
+  member_fields: "fullName,username",
+};
 
 const toItem = (card: TrelloCard): ExternalItem => ({
   externalId: card.id,
@@ -35,6 +40,7 @@ const toItem = (card: TrelloCard): ExternalItem => ({
   columnId: card.idList,
   name: card.name,
   closed: card.closed,
+  assignees: (card.members ?? []).map((m) => ({ externalId: m.id, name: m.fullName || m.username })),
 });
 
 export const trello: TaskProvider = {
@@ -70,20 +76,24 @@ export const trello: TaskProvider = {
   async getOpenItems(boardId, token) {
     const cards = await get<TrelloCard[]>(`/boards/${boardId}/cards`, token, {
       filter: "open",
-      fields: CARD_FIELDS,
+      ...CARD_PARAMS,
     });
     return cards.map(toItem);
   },
 
   async getItem(cardId, token) {
-    return toItem(await get<TrelloCard>(`/cards/${cardId}`, token, { fields: CARD_FIELDS }));
+    const card = await get<TrelloCard & { list?: { name: string } }>(`/cards/${cardId}`, token, {
+      ...CARD_PARAMS,
+      list: "true",
+    });
+    return { ...toItem(card), columnName: card.list?.name ?? null };
   },
 
   // El comentario es la única escritura que la app hace en Trello: los Custom
   // Fields se evaluaron y se descartaron (docs/adr/0005-descartar-custom-field-de-trello.md).
-  async recordTime(cardId, record, token) {
+  async recordTime(cardId, record, language, token) {
     await trelloApi.post(`/cards/${cardId}/actions/comments`, null, {
-      params: { key: env.trelloApiKey, token, text: buildAuditCommentText(record) },
+      params: { key: env.trelloApiKey, token, text: buildAuditCommentText(record, language) },
     });
   },
 };

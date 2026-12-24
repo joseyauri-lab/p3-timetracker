@@ -2,31 +2,34 @@ import { prisma } from "../db/prisma.js";
 import type { Board, Connection, Prisma, Provider, WorkItem } from "../generated/prisma/client.js";
 import { HttpError } from "../httpError.js";
 import { openConnection } from "./connections.js";
-import type { ExternalBoard, ExternalItem } from "./providers/types.js";
+import type { ExternalBoard, ExternalItem, ExternalPerson } from "./providers/types.js";
+import { isTimerExpired } from "./timeService.js";
 
 // Copia local de los tableros y las tareas del proveedor (ver ADR-0002). La app y su
 // API usan los ids propios de estas tablas; el del proveedor es `externalId`.
 
-const externalKey = (provider: Provider, externalId: string) => ({
-  provider_site_externalId: { provider, site: "", externalId },
-});
+// Los upsert usan exactamente estos valores en `where` y en `create`: así Prisma los hace en
+// una sola orden de Postgres, y dos personas que abren lo mismo por primera vez a la vez no
+// chocan.
+const externalKey = (provider: Provider, externalId: string) => ({ provider, site: "", externalId });
 
 export function saveBoard(provider: Provider, board: ExternalBoard): Promise<Board> {
+  const key = externalKey(provider, board.externalId);
   const data = { name: board.name, lastSyncedAt: new Date() };
   return prisma.board.upsert({
-    where: externalKey(provider, board.externalId),
+    where: { provider_site_externalId: key },
     update: data,
-    create: { provider, externalId: board.externalId, ...data },
+    create: { ...key, ...data },
   });
 }
 
-// `listName` se omite cuando no se conoce, para no borrar el que ya estaba.
-export function saveItem(board: Board, item: ExternalItem, listName?: string | null): Promise<WorkItem> {
+export function saveItem(board: Board, item: ExternalItem, listName: string | null): Promise<WorkItem> {
+  const key = externalKey(board.provider, item.externalId);
   const data = { boardId: board.id, name: item.name, closed: item.closed, listName, lastSyncedAt: new Date() };
   return prisma.workItem.upsert({
-    where: externalKey(board.provider, item.externalId),
+    where: { provider_site_externalId: key },
     update: data,
-    create: { provider: board.provider, externalId: item.externalId, ...data },
+    create: { ...key, ...data },
   });
 }
 
@@ -36,22 +39,27 @@ const toId = (value: unknown) => (/^\d{1,9}$/.test(String(value)) ? Number(value
 
 export async function findBoard(id: unknown): Promise<Board> {
   const board = await prisma.board.findUnique({ where: { id: toId(id) } });
-  if (!board) throw new HttpError(404, "No encontramos este tablero. Vuelve a tus tableros y ábrelo desde ahí.");
+  if (!board) throw new HttpError(404, "board_not_found");
   return board;
 }
 
 // Confirma con el proveedor que la persona es miembro del tablero de la tarea, y
-// devuelve la tarea actualizada. No alcanza con que pueda leerla: las tarjetas de un
+// devuelve la tarea actualizada, con su tablero y sus asignados. No alcanza con que pueda leerla: las tarjetas de un
 // tablero público las puede leer cualquiera.
-export async function requireItemAccess(id: unknown, connections: Connection[]): Promise<WorkItem> {
+export async function requireItemAccess(
+  id: unknown,
+  connections: Connection[],
+): Promise<{ item: WorkItem; board: Board; assignees: ExternalPerson[]; accountId: string }> {
   const known = await prisma.workItem.findUnique({ where: { id: toId(id) } });
-  if (!known) throw new HttpError(404, "No encontramos esta tarjeta. Vuelve a tus tableros y ábrela desde ahí.");
+  if (!known) throw new HttpError(404, "task_not_found");
 
-  const { api, token } = openConnection(connections, known.provider);
-  const [item, boards] = await Promise.all([api.getItem(known.externalId, token), api.getBoards(token)]);
-  const board = boards.find((b) => b.externalId === item.boardExternalId);
-  if (!board) throw new HttpError(403, "No eres miembro del tablero de esta tarjeta");
-  return saveItem(await saveBoard(known.provider, board), item);
+  const { api, token, accountId } = openConnection(connections, known.provider);
+  const [external, boards] = await Promise.all([api.getItem(known.externalId, token), api.getBoards(token)]);
+  const externalBoard = boards.find((b) => b.externalId === external.boardExternalId);
+  if (!externalBoard) throw new HttpError(403, "not_a_member");
+  const board = await saveBoard(known.provider, externalBoard);
+  const item = await saveItem(board, external, external.columnName);
+  return { item, board, assignees: external.assignees, accountId };
 }
 
 export interface Totals {
@@ -87,4 +95,24 @@ export async function getTotals(
   db?: Prisma.TransactionClient,
 ): Promise<Totals> {
   return (await getTotalsByItem([workItemId], userId, db)).get(workItemId) ?? { myMinutes: 0, totalMinutes: 0 };
+}
+
+// Historial de la persona en una tarea, del más reciente al más antiguo. Solo el suyo:
+// quién puede ver las horas de los demás está por decidir (ver ADR-0010).
+export async function getMyEntries(workItemId: number, userId: number) {
+  const entries = await prisma.timeEntry.findMany({
+    where: { workItemId, userId, OR: [{ tipo: "actualizacion" }, { stoppedAt: { not: null } }] },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+  });
+  return entries.map(({ id, startedAt, stoppedAt, createdAt, durationMinutes, justificacion, synced }) => {
+    const expired = startedAt && stoppedAt && isTimerExpired(startedAt, stoppedAt);
+    return {
+      id,
+      kind: !startedAt ? "correction" : expired ? "expired" : "timer",
+      date: startedAt ?? createdAt,
+      minutes: durationMinutes, // en una corrección, la diferencia: puede ser negativa
+      reason: justificacion,
+      synced,
+    };
+  });
 }

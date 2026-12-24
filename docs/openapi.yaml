@@ -29,7 +29,7 @@ info:
     - Toda la API está detrás de rate limiting (300 req/15min por persona, o por IP
       si no hay sesión; 20 intentos fallidos/15min sobre `POST /auth/trello/session`). Un
       cliente que exceda el límite recibe `429` con
-      `{ "error": "Demasiadas solicitudes..." }`, no documentado como
+      `{ "code": "too_many_requests" }`, no documentado como
       respuesta explícita en cada endpoint de abajo por brevedad, pero se
       aplica a todos.
   contact:
@@ -52,9 +52,9 @@ tags:
   - name: cards
     description: Tarjetas de un tablero, con el tiempo acumulado local
   - name: timer
-    description: Cronómetro server-side (Contabilizar)
+    description: Cronómetro server-side
   - name: time
-    description: Ajuste manual del acumulado (Actualizar)
+    description: Ajuste manual del acumulado
 
 components:
   securitySchemes:
@@ -67,10 +67,41 @@ components:
   schemas:
     Error:
       type: object
+      description: La frase la pone la pantalla, en el idioma de la persona (ver ADR-0011)
       properties:
-        error:
+        code:
           type: string
-      required: [error]
+          description: Uno de los de `backend/src/errorCodes.ts`
+          example: not_a_member
+        tool:
+          type: string
+          description: Aplicación a la que se refiere el error, si corresponde
+          example: Trello
+      required: [code]
+
+    Language:
+      type: string
+      enum: [en, fr, es]
+
+    Session:
+      type: object
+      properties:
+        displayName:
+          type: string
+        language:
+          $ref: "#/components/schemas/Language"
+      required: [displayName, language]
+
+    Assignees:
+      type: array
+      items:
+        type: object
+        properties:
+          name:
+            type: string
+          isMe:
+            type: boolean
+        required: [name, isMe]
 
     Board:
       type: object
@@ -83,10 +114,7 @@ components:
           type: string
           nullable: true
           description: Nombre del workspace de Trello
-        hasMyTimer:
-          type: boolean
-          description: true si la persona tiene un cronómetro corriendo en alguna tarjeta del tablero
-      required: [id, name, groupName, hasMyTimer]
+      required: [id, name, groupName]
 
     Column:
       type: object
@@ -121,6 +149,8 @@ components:
             columnId:
               type: string
               description: Solo en la lista de tarjetas
+            assignees:
+              $ref: "#/components/schemas/Assignees"
             timers:
               type: object
               description: Cronómetros vigentes (no vencidos) en la tarjeta
@@ -139,7 +169,65 @@ components:
                   type: integer
                   description: Cuántas otras personas están contabilizando
               required: [mine, others]
-          required: [id, name, timers]
+          required: [id, name, assignees, timers]
+
+    CardDetail:
+      allOf:
+        - $ref: "#/components/schemas/Card"
+        - type: object
+          properties:
+            board:
+              type: object
+              properties:
+                id:
+                  type: integer
+                name:
+                  type: string
+              required: [id, name]
+            columnName:
+              type: string
+              nullable: true
+            entries:
+              type: array
+              description: Registros de la propia persona, del más reciente al más antiguo
+              items:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                  kind:
+                    type: string
+                    enum: [timer, correction, expired]
+                  date:
+                    type: string
+                    format: date-time
+                  minutes:
+                    type: integer
+                    description: En una corrección es la diferencia, y puede ser negativa
+                  reason:
+                    type: string
+                    nullable: true
+                  synced:
+                    type: boolean
+                    description: Si el comentario llegó a Trello
+                required: [id, kind, date, minutes, reason, synced]
+          required: [board, columnName, entries]
+
+    ActiveTimer:
+      type: object
+      properties:
+        entryId:
+          type: integer
+        startedAt:
+          type: string
+          format: date-time
+        cardId:
+          type: integer
+        cardName:
+          type: string
+        boardId:
+          type: integer
+      required: [entryId, startedAt, cardId, cardName, boardId]
 
     StartedTimer:
       type: object
@@ -207,6 +295,10 @@ paths:
               properties:
                 token:
                   type: string
+                language:
+                  allOf:
+                    - $ref: "#/components/schemas/Language"
+                  description: Solo si la persona lo eligió antes de entrar; cambia el de su perfil
               required: [token]
       responses:
         "200":
@@ -214,11 +306,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  displayName:
-                    type: string
-                required: [displayName]
+                $ref: "#/components/schemas/Session"
         "400":
           description: Falta el token en el body
           content:
@@ -238,13 +326,35 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  displayName:
-                    type: string
-                required: [displayName]
+                $ref: "#/components/schemas/Session"
         "401":
           description: No hay sesión o terminó
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /auth/language:
+    put:
+      tags: [auth]
+      summary: Cambia el idioma de la persona, para la app y para sus comentarios en Trello
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                language:
+                  $ref: "#/components/schemas/Language"
+              required: [language]
+      responses:
+        "200":
+          description: OK
+        "400":
+          description: No es uno de los tres idiomas
           content:
             application/json:
               schema:
@@ -302,6 +412,9 @@ paths:
               schema:
                 type: object
                 properties:
+                  name:
+                    type: string
+                    description: Nombre del tablero
                   columns:
                     type: array
                     items:
@@ -310,7 +423,7 @@ paths:
                     type: array
                     items:
                       $ref: "#/components/schemas/Card"
-                required: [columns, cards]
+                required: [name, columns, cards]
         "401":
           description: No hay sesión o terminó
           content:
@@ -321,7 +434,7 @@ paths:
   /boards/{boardId}/cards/{cardId}:
     get:
       tags: [cards]
-      summary: Detalle de una tarjeta puntual (pantalla Contabilizar/Actualizar)
+      summary: Detalle de una tarjeta puntual
       security:
         - session: []
       parameters:
@@ -341,7 +454,29 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Card"
+                $ref: "#/components/schemas/CardDetail"
+        "401":
+          description: No hay sesión o terminó
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /timer/active:
+    get:
+      tags: [timer]
+      summary: Cronómetros en curso de la persona, en todos sus tableros
+      security:
+        - session: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ActiveTimer"
         "401":
           description: No hay sesión o terminó
           content:
@@ -468,7 +603,7 @@ paths:
   /time/manual:
     post:
       tags: [time]
-      summary: Corrige el tiempo propio en una tarjeta (Actualizar)
+      summary: Corrige el tiempo propio en una tarjeta
       description: >
         A diferencia del cronómetro (que siempre suma), esto REEMPLAZA el tiempo
         de la persona en la tarjeta por `myMinutes`, sin tocar el de los demás — ver

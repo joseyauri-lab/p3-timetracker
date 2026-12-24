@@ -19,6 +19,17 @@
   --color-surface-2: #edf2f3;
   --color-bg: #f4f7f8;
   --color-border: #dce4e7;
+  --color-line: #cfdade;
+  --color-line-strong: #b9c7cd;
+  --color-field: #7f9098;
+  --color-secondary-deep: #2f4a36;
+  --color-warm-deep: #7c4728;
+  --color-warm-soft: #f8efe7;
+  --color-warm-light: #e2a27c;
+  --color-danger: #b42318;
+  --color-danger-tint: #fbeae8;
+
+  --spacing-gutter: clamp(16px, 4vw, 48px);
 
   --font-heading: "Outfit", ui-sans-serif, system-ui, sans-serif;
   --font-body: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
@@ -26,7 +37,7 @@
 }
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light; /* todavía no hay tema oscuro (ver docs/estilo-visual.md) */
 }
 
 body {
@@ -36,8 +47,38 @@ body {
   font-family: var(--font-body);
 }
 
-h1,
-h2,
-h3 {
-  font-family: var(--font-heading);
+@layer base {
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-heading);
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+@layer components {
+  .page-title {
+    font-size: 36px;
+    font-weight: 600;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+  }
+  .link {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .back-link {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    @apply flex min-h-11 items-center text-[15px] text-primary-dark;
+  }
+  .card {
+    @apply border-line bg-surface hover:border-primary hover:bg-primary-tint;
+  }
+  .card-timing {
+    @apply border-warm bg-warm-soft hover:border-warm-dark;
+  }
 }

@@ -4,11 +4,17 @@ import { Prisma } from "../generated/prisma/client.js";
 import { HttpError } from "../httpError.js";
 import { requireSession, type AuthLocals } from "../middleware/session.js";
 import { assertJustificacionValida, calculateDurationMinutes, isTimerExpired } from "../services/timeService.js";
-import { closeExpiredTimer, getItemTimers, recordInProvider } from "../services/timerLifecycle.js";
+import { closeExpiredTimer, getItemTimers, getMyTimers, recordInProvider } from "../services/timerLifecycle.js";
 import { getTotals, requireItemAccess } from "../services/workItems.js";
 
 export const timerRouter = Router();
 timerRouter.use(requireSession);
+
+// GET /api/timer/active — los cronómetros en curso de la persona, en cualquier tablero,
+// para la barra que se ve en todas las pantallas. Sale de la copia local.
+timerRouter.get("/timer/active", async (_req, res: Response<unknown, AuthLocals>) => {
+  res.json(await getMyTimers(res.locals.user.id));
+});
 
 // POST /api/timer/start — arranca el cronómetro de la persona en una tarjeta. Cada una
 // tiene el suyo, aunque otras estén contabilizando la misma.
@@ -16,7 +22,7 @@ timerRouter.use(requireSession);
 // ticks del cliente — así una pestaña cerrada por accidente no pierde la sesión.
 timerRouter.post("/timer/start", async (req, res: Response<unknown, AuthLocals>) => {
   const { user } = res.locals;
-  const item = await requireItemAccess(req.body?.cardId, user.connections);
+  const { item } = await requireItemAccess(req.body?.cardId, user.connections);
 
   // Si la persona ya tiene uno vigente en esta tarjeta (dos pestañas, doble clic), se
   // devuelve ese en vez de crear uno duplicado.
@@ -55,14 +61,14 @@ timerRouter.post("/timer/start", async (req, res: Response<unknown, AuthLocals>)
 timerRouter.post("/timer/stop", async (req, res: Response<unknown, AuthLocals>) => {
   const { user } = res.locals;
   const entryId: unknown = req.body?.entryId;
-  if (!Number.isInteger(entryId)) throw new HttpError(400, "Falta entryId o no es válido");
+  if (!Number.isInteger(entryId)) throw new HttpError(400, "bad_request");
 
   const entry = await prisma.timeEntry.findUnique({ where: { id: entryId as number } });
-  if (!entry) throw new HttpError(404, "No existe ese registro de tiempo");
+  if (!entry) throw new HttpError(404, "bad_request");
   if (entry.userId !== user.id) {
-    throw new HttpError(403, "Solo quien inició el cronómetro puede detenerlo");
+    throw new HttpError(403, "not_your_timer");
   }
-  if (!entry.startedAt) throw new HttpError(400, "Esta entrada no tiene un cronómetro en curso");
+  if (!entry.startedAt) throw new HttpError(400, "bad_request");
 
   const respond = async (expired: boolean) => {
     const { durationMinutes } = await prisma.timeEntry.findUniqueOrThrow({ where: { id: entry.id } });
@@ -103,10 +109,10 @@ timerRouter.post("/time/manual", async (req, res: Response<unknown, AuthLocals>)
   const { user } = res.locals;
   const { cardId, myMinutes, justificacion } = (req.body ?? {}) as Record<string, unknown>;
   if (!Number.isInteger(myMinutes) || (myMinutes as number) < 0) {
-    throw new HttpError(400, "myMinutes debe ser un número entero mayor o igual a 0");
+    throw new HttpError(400, "invalid_time");
   }
   assertJustificacionValida(justificacion);
-  const item = await requireItemAccess(cardId, user.connections);
+  const { item } = await requireItemAccess(cardId, user.connections);
 
   // La fila de la tarea queda bloqueada hasta terminar: dos correcciones simultáneas
   // calcularían su diferencia sobre el mismo tiempo y se sumarían.

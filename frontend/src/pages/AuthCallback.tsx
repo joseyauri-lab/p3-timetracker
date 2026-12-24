@@ -1,65 +1,69 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { apiFetch } from "../lib/api";
+import { Link, useNavigate } from "react-router-dom";
+import { Header } from "../components/Header";
+import { clearPickedLanguage, pickedLanguage, useI18n } from "../i18n";
+import { apiFetch, errorText } from "../lib/api";
+
+type Problem = "noToken" | "badState" | "noCookie" | { error: unknown };
 
 // Trello redirige aquí después de que el usuario autoriza la app, con el
 // token en el FRAGMENTO de la URL (después del #), no en query params —
 // por eso se lee con window.location.hash y no con useSearchParams.
 // Ejemplo real: http://localhost:5173/auth/callback#token=abc123...
 export function AuthCallback() {
+  const { t } = useI18n();
   const navigate = useNavigate();
-  const [error, setError] = useState<string | null>(null);
+  const [problem, setProblem] = useState<Problem | null>(null);
 
   useEffect(() => {
-    const hash = window.location.hash; // "#token=abc123..."
-    const match = hash.match(/token=([^&]+)/);
-    const token = match?.[1];
-
-    if (!token) {
-      setError("Trello no devolvió un token. Intenta conectar de nuevo.");
-      return;
-    }
+    const token = window.location.hash.match(/token=([^&]+)/)?.[1]; // "#token=abc123..."
+    if (!token) return setProblem("noToken");
 
     // Verifica el "state" contra el que guardamos antes de salir a Trello
-    // (ver Login.tsx y el comentario en auth.routes.ts) — si no coincide, no
+    // (ver Connect.tsx y el comentario en auth.routes.ts) — si no coincide, no
     // seguimos con este token aunque Trello lo haya entregado igual.
     const expectedState = sessionStorage.getItem("trelloOAuthState");
     sessionStorage.removeItem("trelloOAuthState"); // de un solo uso, se borre o no coincida
     const returnedState = new URLSearchParams(window.location.search).get("state");
-    if (!expectedState || returnedState !== expectedState) {
-      setError("No se pudo verificar el origen de la conexión con Trello. Intenta conectar de nuevo.");
-      return;
-    }
+    if (!expectedState || returnedState !== expectedState) return setProblem("badState");
 
     // Quita el token de la barra de direcciones y del historial.
     window.history.replaceState(null, "", window.location.pathname);
 
-    apiFetch("/api/auth/trello/session", { method: "POST", body: JSON.stringify({ token }) })
+    // El idioma va solo si la persona lo eligió aquí: si no, vale el de su perfil.
+    const body = JSON.stringify({ token, language: pickedLanguage() ?? undefined });
+    apiFetch("/api/auth/trello/session", { method: "POST", body })
       // Comprueba que el navegador guardó la cookie: si no, la siguiente pantalla
       // volvería al inicio sin explicar por qué.
       .then(() =>
-        apiFetch("/api/auth/session").catch(() => {
-          throw new Error("Tu navegador no guardó la sesión. Revisa que permita cookies e intenta de nuevo.");
-        }),
+        apiFetch("/api/auth/session").then(
+          () => {
+            clearPickedLanguage();
+            navigate("/boards", { replace: true });
+          },
+          () => setProblem("noCookie"),
+        ),
       )
-      .then(() => navigate("/boards", { replace: true }))
-      .catch((err) => {
-        setError(err instanceof Error ? err.message : "No se pudo completar el login");
-      });
+      .catch((error) => setProblem({ error }));
   }, [navigate]);
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-4">
-      {error ? (
-        <>
-          <p className="max-w-sm text-center text-red-600">{error}</p>
-          <a href="/" className="text-primary underline hover:text-primary-dark">
-            Volver al inicio
-          </a>
-        </>
-      ) : (
-        <p className="text-ink-soft">Conectando con Trello...</p>
-      )}
+    <div className="flex min-h-screen flex-col">
+      <Header />
+      <main className="flex flex-1 flex-col items-center justify-center gap-4 px-gutter pb-16 text-center">
+        {problem ? (
+          <>
+            <p role="alert" className="max-w-sm text-danger">
+              {typeof problem === "string" ? t.callback[problem] : errorText(t, problem.error)}
+            </p>
+            <Link to="/" className="link text-primary-dark">
+              {t.callback.back}
+            </Link>
+          </>
+        ) : (
+          <p className="text-ink-soft">{t.callback.connecting}</p>
+        )}
+      </main>
     </div>
   );
 }

@@ -2,11 +2,16 @@ import { Router, type Response } from "express";
 import { HttpError } from "../httpError.js";
 import { requireSession, type AuthLocals } from "../middleware/session.js";
 import { openConnection } from "../services/connections.js";
+import type { ExternalPerson } from "../services/providers/types.js";
 import { getActiveTimers, getItemTimers } from "../services/timerLifecycle.js";
-import { findBoard, getTotals, getTotalsByItem, requireItemAccess, saveItem } from "../services/workItems.js";
+import { findBoard, getMyEntries, getTotals, getTotalsByItem, requireItemAccess, saveItem } from "../services/workItems.js";
 
 export const cardsRouter = Router();
 cardsRouter.use(requireSession);
+
+// Quiénes tienen asignada la tarea, señalando a la persona de la sesión.
+const toAssignees = (people: ExternalPerson[], myAccountId: string) =>
+  people.map(({ externalId, name }) => ({ name, isMe: externalId === myAccountId }));
 
 // GET /api/boards/:boardId/cards — tarjetas abiertas (no archivadas) del tablero, con el
 // tiempo acumulado y los cronómetros en curso de cada una, y las columnas del tablero
@@ -14,7 +19,7 @@ cardsRouter.use(requireSession);
 cardsRouter.get("/:boardId/cards", async (req, res: Response<unknown, AuthLocals>) => {
   const { user } = res.locals;
   const board = await findBoard(req.params.boardId);
-  const { api, token } = openConnection(user.connections, board.provider);
+  const { api, token, accountId } = openConnection(user.connections, board.provider);
 
   const [boards, columns, items] = await Promise.all([
     api.getBoards(token),
@@ -22,7 +27,7 @@ cardsRouter.get("/:boardId/cards", async (req, res: Response<unknown, AuthLocals
     api.getOpenItems(board.externalId, token),
   ]);
   if (!boards.some((b) => b.externalId === board.externalId)) {
-    throw new HttpError(403, "No eres miembro de este tablero");
+    throw new HttpError(403, "not_a_member");
   }
 
   const columnNames = new Map(columns.map((column) => [column.id, column.name]));
@@ -35,11 +40,13 @@ cardsRouter.get("/:boardId/cards", async (req, res: Response<unknown, AuthLocals
   const totals = await getTotalsByItem(ids, user.id);
 
   res.json({
+    name: board.name,
     columns,
     cards: saved.map((item, i) => ({
       id: item.id,
       name: item.name,
       columnId: items[i]!.columnId,
+      assignees: toAssignees(items[i]!.assignees, accountId),
       ...(totals.get(item.id) ?? { myMinutes: 0, totalMinutes: 0 }),
       timers: timers.get(item.id) ?? { mine: null, others: 0 },
     })),
@@ -51,7 +58,16 @@ cardsRouter.get("/:boardId/cards", async (req, res: Response<unknown, AuthLocals
 // que podría no corresponder.
 cardsRouter.get("/:boardId/cards/:cardId", async (req, res: Response<unknown, AuthLocals>) => {
   const { user } = res.locals;
-  const item = await requireItemAccess(req.params.cardId, user.connections);
+  const { item, board, assignees, accountId } = await requireItemAccess(req.params.cardId, user.connections);
   const timers = await getItemTimers(item.id, user.id);
-  res.json({ id: item.id, name: item.name, ...(await getTotals(item.id, user.id)), timers });
+  res.json({
+    id: item.id,
+    name: item.name,
+    board: { id: board.id, name: board.name },
+    columnName: item.listName,
+    assignees: toAssignees(assignees, accountId),
+    ...(await getTotals(item.id, user.id)),
+    timers,
+    entries: await getMyEntries(item.id, user.id),
+  });
 });

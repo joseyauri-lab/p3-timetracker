@@ -1,4 +1,4 @@
-import type { Provider } from "../../generated/prisma/client.js";
+import type { Language, Provider } from "../../generated/prisma/client.js";
 
 // Lo que la app necesita de la aplicación donde están las tareas. El resto del
 // código habla con esta interfaz y no sabe si detrás está Trello o Jira.
@@ -10,9 +10,9 @@ export interface TaskProvider {
   // En el orden en que se ven en el tablero.
   getColumns(boardExternalId: string, token: string): Promise<ExternalColumn[]>;
   getOpenItems(boardExternalId: string, token: string): Promise<ExternalItem[]>;
-  getItem(itemExternalId: string, token: string): Promise<ExternalItem>;
-  // Deja constancia del tiempo en la tarea, a nombre del dueño del token.
-  recordTime(itemExternalId: string, record: TimeRecord, token: string): Promise<void>;
+  getItem(itemExternalId: string, token: string): Promise<ExternalItem & { columnName: string | null }>;
+  // Deja constancia del tiempo en la tarea, a nombre del dueño del token y en su idioma.
+  recordTime(itemExternalId: string, record: TimeRecord, language: Language, token: string): Promise<void>;
 }
 
 export interface ExternalAccount {
@@ -32,12 +32,18 @@ export interface ExternalColumn {
   name: string;
 }
 
+export interface ExternalPerson {
+  externalId: string;
+  name: string;
+}
+
 export interface ExternalItem {
   externalId: string;
   boardExternalId: string;
   columnId: string;
   name: string;
   closed: boolean;
+  assignees: ExternalPerson[];
 }
 
 // `totalMinutes` es el acumulado de la tarea entre todas las personas.

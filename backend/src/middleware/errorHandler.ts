@@ -14,7 +14,7 @@ export async function errorHandler(
   _next: NextFunction,
 ): Promise<void> {
   if (err instanceof HttpError) {
-    res.status(err.status).json({ error: err.message });
+    res.status(err.status).json({ code: err.code, tool: err.tool });
     return;
   }
 
@@ -23,17 +23,15 @@ export async function errorHandler(
     const user = res.locals.user;
     if (err.status === 401 && user && (await isTokenRevoked(user.connections, err.provider))) {
       await endSession(req, res);
-      res.status(401).json({ error: `Tu conexión con ${label} venció o la quitaste. Vuelve a conectarte.` });
+      res.status(401).json({ code: "reconnect", tool: label });
     } else if (err.isRejection) {
-      res.status(403).json({ error: `${label} no te permite acceder a este tablero o tarjeta.` });
+      res.status(403).json({ code: "access_denied", tool: label });
     } else {
-      res
-        .status(503)
-        .json({ error: `${label} no está disponible en este momento. Intenta de nuevo en unos minutos.` });
+      res.status(503).json({ code: "provider_down", tool: label });
     }
     return;
   }
 
   console.error(err);
-  res.status(500).json({ error: "Error interno del servidor" });
+  res.status(500).json({ code: "internal" });
 }

@@ -12,7 +12,7 @@ App web simple de un solo usuario que permite:
 
 1. Listar las tareas activas (no cerradas) de un tablero de Trello.
 2. Seleccionar una tarea y ver el tiempo ya acumulado en ella.
-3. Registrar tiempo de dos formas: **Contabilizar** (cronómetro en vivo que bloquea el resto de la interfaz mientras corre) o **Actualizar** (ajuste manual con justificación obligatoria).
+3. Registrar tiempo de dos formas: **Iniciar cronómetro** (en vivo, visible en todas las pantallas mientras corre) o **Corregir mi tiempo** (ajuste manual con justificación obligatoria).
 4. Reflejar ese tiempo de vuelta en Trello, de forma consultable y auditable.
 
 Principio rector: **"súper simple"**. Nada de microservicios, colas de mensajes, contenedores orquestados ni infraestructura que no se necesita para un usuario único. Un backend monolito y una SPA bastan.
@@ -26,9 +26,9 @@ Principio rector: **"súper simple"**. Nada de microservicios, colas de mensajes
 - Login vía OAuth de Trello (un solo usuario por instancia de la app).
 - Al iniciar sesión, se listan todos los tableros abiertos de esa cuenta.
 - Al entrar a un tablero, se listan sus tarjetas **no cerradas** (ver §7.3 para la definición exacta).
-- Al seleccionar una tarjeta: pantalla con tiempo acumulado + dos botones, **Contabilizar** / **Actualizar**.
-- **Contabilizar:** inicia un cronómetro server-side; mientras corre, la UI bloquea cualquier otra acción hasta presionar "Detener".
-- **Actualizar:** pide minutos/horas a ajustar + justificación obligatoria (texto libre, no puede quedar vacía).
+- Al seleccionar una tarjeta: pantalla con tiempo acumulado + dos botones, **Iniciar cronómetro** / **Corregir mi tiempo**.
+- **Iniciar cronómetro:** corre en el servidor; mientras tanto se puede navegar, y una barra lo muestra en todas las pantallas hasta detenerlo.
+- **Corregir mi tiempo:** pide minutos/horas a ajustar + justificación obligatoria (texto libre, no puede quedar vacía).
 - Al detener/confirmar cualquiera de las dos, se postea un comentario de auditoría en la tarjeta de Trello con el detalle (delta + acumulado). **No se escribe ningún Custom Field en Trello** — se evaluó y se descartó, ver [ADR-0005](adr/0005-descartar-custom-field-de-trello.md).
 - Toda sesión de tiempo (contabilizada o manual) queda también en la base de datos local.
 
@@ -129,14 +129,14 @@ El esquema `historico` conserva las horas anteriores a Supabase; la app no lo le
 
 ## 6. Requisitos funcionales — flujo paso a paso
 
-1. Usuario abre la app → botón "Conectar con Trello" → redirige al flujo de autorización de Trello → vuelve con un token.
+1. Usuario abre la app → elige Trello (o Jira, más adelante) y, si quiere, el idioma ([ADR-0011](adr/0011-tres-idiomas-y-eleccion-de-aplicacion.md)) → redirige al flujo de autorización de Trello → vuelve con un token.
 2. Backend guarda/actualiza el usuario y su token; frontend pasa a la pantalla de tableros.
 3. Backend llama `GET /1/members/me/boards?filter=open` → se listan los tableros abiertos de esa cuenta.
 4. Usuario elige un tablero → backend trae sus tarjetas.
 5. Backend trae las tarjetas del tablero con `GET /1/boards/{id}/cards?filter=open` (Trello ya filtra `closed:false` del lado del servidor, sin lógica adicional que mantener).
-6. Usuario selecciona una tarjeta → pantalla muestra el tiempo propio y el de todos (la suma de sus registros, fuente de verdad local — ver [ADR-0002](adr/0002-cache-local-y-sync-no-bloqueante-con-trello.md)) y los dos botones. Si la persona ya tiene un cronómetro corriendo en ella, la pantalla lo retoma en vez de ofrecer "Contabilizar" de nuevo (ver [ADR-0004](adr/0004-limite-12h-cronometros-abandonados.md)).
-7. **Contabilizar:** `POST /timer/start` (guarda `started_at`) → UI entra en modo bloqueado, mostrando el cronómetro corriendo → `POST /timer/stop` calcula duración, crea `time_entries` (tipo `contabilizado`), reemplaza el acumulado local y postea el comentario de auditoría en Trello, libera la UI. **No se escribe ningún Custom Field** (ver [ADR-0005](adr/0005-descartar-custom-field-de-trello.md)).
-8. **Actualizar:** formulario pide minutos y justificación (campo obligatorio, no se puede enviar vacío) → `POST /time/manual` crea `time_entries` (tipo `actualizacion`), reemplaza el tiempo propio (ver [ADR-0003](adr/0003-actualizacion-manual-reemplaza-no-suma.md)) y postea el comentario con la justificación en Trello.
+6. Usuario selecciona una tarjeta → pantalla muestra el tiempo propio y el de todos (la suma de sus registros, fuente de verdad local — ver [ADR-0002](adr/0002-cache-local-y-sync-no-bloqueante-con-trello.md)) y los dos botones. Si la persona ya tiene un cronómetro corriendo en ella, la pantalla lo retoma en vez de ofrecer iniciarlo de nuevo (ver [ADR-0004](adr/0004-limite-12h-cronometros-abandonados.md)).
+7. **Iniciar cronómetro:** `POST /timer/start` (guarda `started_at`) → pantalla completa con el cronómetro, y una barra en las demás pantallas mientras corre → `POST /timer/stop` calcula duración, crea `time_entries` (tipo `contabilizado`), reemplaza el acumulado local y postea el comentario de auditoría en Trello. **No se escribe ningún Custom Field** (ver [ADR-0005](adr/0005-descartar-custom-field-de-trello.md)).
+8. **Corregir mi tiempo:** formulario pide minutos y justificación (campo obligatorio, no se puede enviar vacío) → `POST /time/manual` crea `time_entries` (tipo `actualizacion`), reemplaza el tiempo propio (ver [ADR-0003](adr/0003-actualizacion-manual-reemplaza-no-suma.md)) y postea el comentario con la justificación en Trello.
 
 ---
 
