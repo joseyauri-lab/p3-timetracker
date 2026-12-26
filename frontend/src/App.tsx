@@ -5,6 +5,7 @@ import { AuthCallback } from "./pages/AuthCallback";
 import { Board } from "./pages/Board";
 import { Boards } from "./pages/Boards";
 import { Connect } from "./pages/Connect";
+import { Privacy } from "./pages/Privacy";
 import { Task } from "./pages/Task";
 
 export function App() {
@@ -14,6 +15,7 @@ export function App() {
         <Route path="/" element={<Connect />} />
         <Route path="/auth/callback" element={<AuthCallback provider="trello" />} />
         <Route path="/auth/jira/callback" element={<AuthCallback provider="jira" />} />
+        <Route path="/privacy" element={<Privacy />} />
         <Route element={<SignedIn />}>
           <Route path="/boards" element={<Boards />} />
           <Route path="/boards/:boardId" element={<Board />} />
