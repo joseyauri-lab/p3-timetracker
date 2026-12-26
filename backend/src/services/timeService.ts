@@ -1,6 +1,7 @@
 import type { Language } from "../generated/prisma/client.js";
 import { HttpError } from "../httpError.js";
 import type { TimeRecord } from "./providers/types.js";
+import { isDate, localDate, toDateString } from "./reports/weeks.js";
 
 // Tope de horas que un cronómetro puede quedar "abierto" (started_at sin
 // stopped_at) antes de considerarse abandonado. No hay ningún proceso
@@ -19,6 +20,21 @@ export function isTimerExpired(startedAt: Date, now: Date = new Date()): boolean
 export function calculateDurationMinutes(startedAt: Date, stoppedAt: Date): number {
   const ms = stoppedAt.getTime() - startedAt.getTime();
   return Math.max(0, Math.round(ms / 60000));
+}
+
+// Momento que representa a una corrección: cuando se escribió o, si es de otro día, el
+// mediodía de ese día, que cae en la misma fecha en casi cualquier zona horaria.
+export function workedAt({ workDate, createdAt }: { workDate: Date | null; createdAt: Date }): Date {
+  if (!workDate || toDateString(workDate) === localDate(createdAt)) return createdAt;
+  return new Date(`${toDateString(workDate)}T12:00:00-07:00`);
+}
+
+// El día en que se trabajó el tiempo de una corrección; si no llega, hoy.
+export function parseWorkDate(value: unknown): Date {
+  const today = localDate(new Date());
+  const date = value ?? today;
+  if (typeof date !== "string" || !isDate(date) || date > today) throw new HttpError(400, "invalid_work_date");
+  return new Date(date);
 }
 
 export function assertJustificacionValida(justificacion: unknown): asserts justificacion is string {

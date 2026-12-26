@@ -3,6 +3,7 @@ import type { Messages } from "./en";
 export const es: Messages = {
   loading: "Cargando…",
   header: {
+    reports: "Reportes",
     language: "Idioma",
     change: "Cambiar",
     signOut: "Cerrar sesión",
@@ -41,6 +42,8 @@ export const es: Messages = {
       jira: "Jira: solo el identificador de tu cuenta. Tu nombre y tu correo se le piden a Jira cada vez que se muestran.",
       access: "El acceso que Trello o Atlassian le dan a la aplicación, cifrado.",
       time: "Los nombres de los tableros y las tareas que abres, tus cronómetros, tus correcciones y sus motivos.",
+      report:
+        "Si tu compañía usa los reportes semanales: el nombre que aparece en el tuyo y el nombre oficial de cada proyecto. Los reportes se guardan en el Google Drive de la compañía.",
       session: "Tu idioma y tus sesiones abiertas.",
     },
     use: "La aplicación usa estos datos solo para mostrar tus tableros y registrar tu tiempo en Trello o Jira. No se venden y no hay publicidad. Se guardan en Supabase y la aplicación funciona en Render.",
@@ -85,6 +88,8 @@ export const es: Messages = {
     hours: "horas",
     minutes: "minutos",
     replaces: "Este total reemplaza al tuyo. No se suma, y no cambia el tiempo de otras personas.",
+    date: "Día en que trabajaste",
+    dateHint: "Los reportes semanales cuentan el cambio en este día.",
     reason: "Motivo (obligatorio)",
     save: "Guardar corrección",
     cancel: "Cancelar",
@@ -111,6 +116,66 @@ export const es: Messages = {
     expired:
       "El cronómetro llevaba más de 12 horas en marcha y se cerró sin sumar tiempo. Si trabajaste ese tiempo, agrégalo con «Corregir mi tiempo».",
   },
+  reports: {
+    title: "Reporte semanal",
+    intro: "Horas reales, de lunes a domingo, hora de Vancouver.",
+    settings: "Personas y proyectos",
+    notEnabled:
+      "Tu cuenta todavía no está habilitada para los reportes. Pídeselo a quien los administra.",
+    code: (code) => `Código de tu cuenta: ${code}`,
+    noPeople: "Todavía no hay personas. Agrega la primera en «Personas y proyectos».",
+    noWeeks: "Todavía no hay semanas para generar.",
+    person: "Persona",
+    week: "Semana",
+    weekName: (week) => `Semana ${week}`,
+    hours: "horas",
+    activeDays: "días con actividad",
+    projects: "proyectos",
+    byProject: "Resumen por proyecto",
+    byDay: "Detalle por día",
+    empty: "No hay tiempo registrado esta semana.",
+    openTimers: "Estos cronómetros siguen en marcha y no se incluyen:",
+    unassigned:
+      "Estos tableros tienen tiempo pero no nombre oficial. Lo asigna quien administra los reportes:",
+    negative: "Estos días quedan por debajo de cero. Arregla las correcciones que lo causan:",
+    notes: "Información adicional de la semana",
+    notesHint: "Sale en el PDF, que va en inglés. Si queda vacío, dice «None».",
+    download: "Descargar PDF",
+    publish: "Generar y actualizar",
+    confirm: (name) =>
+      `Se actualiza la hoja de horas de ${name} y se guarda el PDF en Google Drive. Si la semana ya estaba, se reemplaza.`,
+    confirmYes: "Sí, generar",
+    working: "Generando…",
+    notReady: "Google Drive todavía no está conectado. Puedes descargar el PDF.",
+    done: "La hoja está al día y el PDF quedó guardado.",
+    partial:
+      "La hoja está al día, pero no se pudo guardar el PDF. Genera de nuevo para completarlo.",
+    openSheet: "Abrir la hoja",
+    openPdf: "Abrir el PDF",
+  },
+  reportSettings: {
+    back: "Reporte semanal",
+    people: "Personas",
+    peopleHint:
+      "Sus archivos empiezan con el nombre corto. Si lo cambias, cambia también el nombre de sus archivos en Drive.",
+    fileName: "Nombre corto para los archivos",
+    fullName: "Nombre completo en el reporte",
+    add: "Agregar persona",
+    save: "Guardar",
+    saved: "Guardado",
+    accounts: "Cuentas",
+    accountsHint:
+      "Elige de quién son las horas de cada cuenta. Quien usa Trello y Jira tiene dos cuentas: asígnale las dos.",
+    nobody: "Fuera de los reportes",
+    projects: "Proyectos",
+    projectsHint:
+      "Tableros y épicas de Jira con tiempo registrado. Escribe el nombre oficial igual que en la hoja de horas.",
+    noProjects: "Las personas de arriba todavía no tienen tiempo registrado.",
+    noEpic: "Tareas sin épica",
+    officialName: "Nombre oficial",
+    include: "En los reportes",
+    pending: "Sin asignar",
+  },
   errors: {
     network: () => "No pudimos conectar con el servidor. Revisa tu conexión e intenta de nuevo.",
     bad_request: () => "Algo salió mal. Recarga la página e intenta de nuevo.",
@@ -132,6 +197,23 @@ export const es: Messages = {
     not_your_timer: () => "Solo quien inició un cronómetro puede detenerlo.",
     invalid_time: () => "Escribe las horas y los minutos en números enteros, desde 0.",
     reason_required: () => "Escribe un motivo para guardar la corrección.",
+    invalid_work_date: () => "Elige el día en que trabajaste, hasta hoy.",
+    report_not_enabled: () => "No puedes generar el reporte de esta persona.",
+    report_admin_only: () => "Solo quien administra los reportes puede cambiar esto.",
+    report_week_unavailable: () => "Esta semana no se puede generar desde la aplicación.",
+    report_blocked: () => "Antes hay algo que resolver. Revisa los avisos de arriba.",
+    report_running: () => "Este reporte ya se está generando. Espera un momento.",
+    report_name_taken: () => "Alguien ya usa ese nombre corto.",
+    report_name_invalid: () =>
+      "Escribe un nombre. El corto solo admite letras, números, espacios, puntos y guiones bajos.",
+    report_billed: (project) =>
+      `«${project}» ya está marcado como facturado y sus horas cambiarían. No se escribió nada en la hoja.`,
+    report_sheet_unexpected: (place) =>
+      `La hoja de horas no tiene la forma esperada (${place}). No se escribió nada.`,
+    report_check_failed: () =>
+      "La hoja se actualizó, pero sus totales no coinciden con el reporte. Revísala antes de usarla.",
+    report_google_denied: () =>
+      "Google Drive no lo permitió. Revisa que la carpeta y el logo estén compartidos con la cuenta de los reportes.",
     internal: () => "Algo falló de nuestro lado. Intenta de nuevo en unos minutos.",
   },
 };

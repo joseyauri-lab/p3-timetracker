@@ -83,10 +83,19 @@ interface Issue {
     status: { id: string; name: string };
     project: { id: string };
     assignee: { accountId: string; displayName: string } | null;
+    issuetype: { hierarchyLevel: number }; // -1 subtarea, 0 actividad, 1 épica
+    parent?: { id: string; fields: { summary: string; issuetype: { hierarchyLevel: number } } };
   };
 }
 
-const ISSUE_FIELDS = "summary,status,project,assignee";
+const ISSUE_FIELDS = "summary,status,project,assignee,issuetype,parent";
+
+function epicOf({ id, fields: { summary, issuetype, parent } }: Issue): ExternalItem["epic"] {
+  if (issuetype.hierarchyLevel >= 1) return { id, name: summary };
+  if (!parent) return null;
+  if (parent.fields.issuetype.hierarchyLevel >= 1) return { id: parent.id, name: parent.fields.summary };
+  return undefined; // subtarea: la épica es la de su actividad
+}
 
 const toItem = ({ id, key, fields }: Issue): ExternalItem => ({
   externalId: id,
@@ -94,6 +103,7 @@ const toItem = ({ id, key, fields }: Issue): ExternalItem => ({
   columnId: fields.status.id,
   name: fields.summary,
   key,
+  epic: epicOf({ id, key, fields }),
   closed: false, // Jira no archiva actividades sueltas; las terminadas se filtran por fecha
   assignees: fields.assignee ? [{ externalId: fields.assignee.accountId, name: fields.assignee.displayName }] : [],
 });
@@ -152,6 +162,20 @@ export const jira: TaskProvider = {
       }
     }
     throw rejection;
+  },
+
+  async getNames(accountIds, token) {
+    const names = new Map<string, string>();
+    if (accountIds.length === 0) return names;
+    for (const { id } of await getSites(token)) {
+      const params = new URLSearchParams({ maxResults: "200" });
+      for (const accountId of accountIds) params.append("accountId", accountId);
+      const { values } = await api<{ values: { accountId: string; displayName: string }[] }>(id, "/user/bulk", token, {
+        params,
+      });
+      for (const { accountId, displayName } of values) names.set(accountId, displayName);
+    }
+    return names;
   },
 
   async getBoards(token) {
@@ -219,7 +243,12 @@ export const jira: TaskProvider = {
 
   async getItem(item, token) {
     const issue = await api<Issue>(item.site, issuePath(item), token, { params: { fields: ISSUE_FIELDS } });
-    return { ...toItem(issue), columnName: issue.fields.status.name };
+    const found = { ...toItem(issue), columnName: issue.fields.status.name };
+    if (found.epic === undefined) {
+      const parent = { site: item.site, externalId: issue.fields.parent!.id };
+      found.epic = epicOf(await api<Issue>(item.site, issuePath(parent), token, { params: { fields: ISSUE_FIELDS } }));
+    }
+    return found;
   },
 
   worklogs: {

@@ -68,10 +68,15 @@ function TaskDetail() {
     }
   }
 
-  async function handleCorrection(id: number, myMinutes: number, justificacion: string) {
+  async function handleCorrection(
+    id: number,
+    myMinutes: number,
+    justificacion: string,
+    workDate: string,
+  ) {
     await apiFetch("/api/time/manual", {
       method: "POST",
-      body: JSON.stringify({ cardId: id, myMinutes, justificacion }),
+      body: JSON.stringify({ cardId: id, myMinutes, justificacion, workDate }),
     });
     // La corrección ya quedó guardada: si falla la recarga, el aviso es de la recarga.
     setCorrecting(false);
@@ -125,7 +130,9 @@ function TaskDetail() {
             {correcting ? (
               <CorrectionForm
                 currentMinutes={Math.max(0, task.myMinutes)}
-                onSubmit={(minutes, reason) => handleCorrection(task.id, minutes, reason)}
+                onSubmit={(minutes, reason, workDate) =>
+                  handleCorrection(task.id, minutes, reason, workDate)
+                }
                 onCancel={() => setCorrecting(false)}
               />
             ) : (

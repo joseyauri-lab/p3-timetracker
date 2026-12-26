@@ -17,6 +17,7 @@ Cada archivo de esta carpeta documenta **una** decisión técnica importante: el
 | [0011](0011-tres-idiomas-y-eleccion-de-aplicacion.md) | Tres idiomas (inglés por defecto) y elección de Trello o Jira al entrar |
 | [0012](0012-elegir-la-cuenta-en-cada-entrada.md) | Elegir la cuenta en cada entrada, y sesiones que terminan al cerrar el navegador |
 | [0013](0013-conexion-con-jira.md) | Conexión con Jira, con las horas como registros de trabajo |
+| [0014](0014-reportes-semanales-en-google-drive.md) | Reportes semanales en Google Drive, con una hoja por persona |
 
 La identidad visual personal del proyecto es también una decisión deliberada, pero se documenta aparte en [`docs/estilo-visual.md`](../estilo-visual.md) (paleta, tipografía, dónde se aplica cada una) — un ADR es para decisiones técnicas/arquitectónicas, no para especificaciones de diseño visual.
 

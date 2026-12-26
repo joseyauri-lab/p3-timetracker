@@ -18,6 +18,18 @@ export const ERROR_CODES = [
   "not_your_timer",
   "invalid_time",
   "reason_required",
+  "invalid_work_date",
+  "report_not_enabled", // un administrador todavía no habilitó a la persona
+  "report_admin_only",
+  "report_week_unavailable",
+  "report_blocked", // hay tableros sin nombre oficial o días en negativo
+  "report_running",
+  "report_name_taken",
+  "report_name_invalid",
+  "report_billed", // cambiaría horas ya facturadas
+  "report_sheet_unexpected", // la hoja no tiene la forma esperada
+  "report_check_failed",
+  "report_google_denied",
   "internal",
 ] as const;
 

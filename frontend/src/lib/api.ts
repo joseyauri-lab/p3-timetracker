@@ -26,7 +26,16 @@ export function errorText(t: Messages, err: unknown): string {
 // Envoltorio mínimo sobre fetch. La API está en el mismo dominio que la página (ver
 // vite.config.ts y docs/despliegue.md §4), así que el navegador manda solo la cookie de
 // sesión.
-export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
+export async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
+  const res = await request(path, options);
+  return res.json() as Promise<T>;
+}
+
+export async function apiDownload(path: string, body: object): Promise<Blob> {
+  return (await request(path, { method: "POST", body: JSON.stringify(body) })).blob();
+}
+
+async function request(path: string, options: RequestInit = {}): Promise<Response> {
   const res = await fetch(path, {
     ...options,
     headers: { "Content-Type": "application/json", ...options.headers },
@@ -45,7 +54,7 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
     throw new ApiError(body.code ?? "internal", body.tool);
   }
 
-  return res.json() as Promise<T>;
+  return res;
 }
 
 export type Provider = "trello" | "jira";

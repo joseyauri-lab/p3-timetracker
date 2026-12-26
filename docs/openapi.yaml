@@ -56,6 +56,8 @@ tags:
     description: Cronómetro server-side
   - name: time
     description: Ajuste manual del acumulado
+  - name: reports
+    description: Reportes semanales (ver ADR-0014 y docs/reportes.md)
 
 components:
   parameters:
@@ -665,6 +667,10 @@ paths:
                   minimum: 0
                 justificacion:
                   type: string
+                workDate:
+                  type: string
+                  format: date
+                  description: Día en que se trabajó, para los reportes. Si falta, hoy (hora de Vancouver)
               required: [cardId, myMinutes, justificacion]
       responses:
         "201":
@@ -692,6 +698,363 @@ paths:
                 $ref: "#/components/schemas/Error"
         "403":
           description: No eres miembro del tablero de la tarjeta
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /reports:
+    get:
+      tags: [reports]
+      summary: Personas y semanas que la persona puede generar
+      security:
+        - session: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  admin:
+                    type: boolean
+                  accounts:
+                    type: array
+                    description: Códigos de la propia cuenta, para REPORT_ADMIN_ACCOUNTS
+                    items:
+                      type: string
+                      example: jira:5b10a2844c20165700ede21g
+                  myPersonId:
+                    type: integer
+                    nullable: true
+                  people:
+                    type: array
+                    items:
+                      type: object
+                  weeks:
+                    type: array
+                    items:
+                      type: object
+                  canPublish:
+                    type: boolean
+
+  /reports/weekly:
+    get:
+      tags: [reports]
+      summary: Vista previa de una semana, con sus avisos. No escribe en Google
+      security:
+        - session: []
+      parameters:
+        - name: person
+          in: query
+          required: true
+          schema:
+            type: integer
+        - name: year
+          in: query
+          required: true
+          schema:
+            type: integer
+        - name: week
+          in: query
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Totales, avisos y si algo impide generarlo (`blocked`)
+        "400":
+          description: La semana es futura, no existe o es anterior a REPORT_START_DATE
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: No puede generar el reporte de esa persona
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /reports/weekly/pdf:
+    post:
+      tags: [reports]
+      summary: Descarga el PDF, sin escribir en Google
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                person:
+                  type: integer
+                year:
+                  type: integer
+                week:
+                  type: integer
+                notes:
+                  type: string
+                  maxLength: 3000
+              required: [person, year, week]
+      responses:
+        "200":
+          description: El PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: La semana es futura, no existe o es anterior a REPORT_START_DATE
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: No puede generar el reporte de esa persona
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Hay tableros sin nombre oficial o días en negativo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /reports/weekly/publish:
+    post:
+      tags: [reports]
+      summary: Actualiza la hoja de la persona y guarda el PDF en Drive
+      description: Repetirlo no duplica nada y completa lo que haya faltado.
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                person:
+                  type: integer
+                year:
+                  type: integer
+                week:
+                  type: integer
+                notes:
+                  type: string
+                  maxLength: 3000
+              required: [person, year, week]
+      responses:
+        "200":
+          description: La hoja quedó al día
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sheetUrl:
+                    type: string
+                  pdfUrl:
+                    type: string
+                    nullable: true
+                    description: null si el PDF no se pudo guardar
+        "400":
+          description: La semana es futura, no existe o es anterior a REPORT_START_DATE
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: No puede generar el reporte de esa persona
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Falta resolver algo, ya se está generando, cambiaría horas facturadas o la hoja no tiene la forma esperada. No se escribió nada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "502":
+          description: Google no lo permitió, o los totales de la hoja no coinciden
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Google no está configurado o no responde
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /reports/settings:
+    get:
+      tags: [reports]
+      summary: Personas, cuentas y proyectos. Solo administradores, igual que las rutas de abajo
+      security:
+        - session: []
+      responses:
+        "200":
+          description: OK
+        "403":
+          description: No administra los reportes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /reports/settings/people:
+    post:
+      tags: [reports]
+      summary: Agrega una persona
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                fileName:
+                  type: string
+                fullName:
+                  type: string
+      responses:
+        "201":
+          description: Guardado
+        "400":
+          description: Datos inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: No administra los reportes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /reports/settings/people/{id}:
+    put:
+      tags: [reports]
+      summary: Cambia los nombres de una persona
+      security:
+        - session: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                fileName:
+                  type: string
+                fullName:
+                  type: string
+      responses:
+        "200":
+          description: Guardado
+        "400":
+          description: Datos inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: No administra los reportes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /reports/settings/accounts/{userId}:
+    put:
+      tags: [reports]
+      summary: Asigna una cuenta a una persona, o a ninguna
+      security:
+        - session: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                personId:
+                  type: integer
+                  nullable: true
+      responses:
+        "200":
+          description: Guardado
+        "400":
+          description: Datos inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: No administra los reportes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /reports/settings/projects:
+    put:
+      tags: [reports]
+      summary: Nombre oficial de un tablero o de una épica de Jira
+      security:
+        - session: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                boardId:
+                  type: integer
+                epicId:
+                  type: string
+                  description: Vacío para las tareas sin épica
+                included:
+                  type: boolean
+                reportName:
+                  type: string
+      responses:
+        "200":
+          description: Guardado
+        "400":
+          description: Datos inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: No administra los reportes
           content:
             application/json:
               schema:

@@ -1,4 +1,4 @@
-import axios, { AxiosError, type InternalAxiosRequestConfig } from "axios";
+import axios, { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from "axios";
 
 // Atlassian de mentira para las pruebas: reemplaza el transporte HTTP de axios. Guarda los
 // registros de trabajo como lo haría Jira, y rechaza lo que Jira rechaza.
@@ -23,7 +23,8 @@ const STATUSES = [
   status("9", "Done", "done"),
   status("1", "Backlog", "new"),
 ];
-const issue = (n: number, summary: string, statusId: string, assignee: string | null) => ({
+const EPIC = { id: "1004", fields: { summary: "Office move", issuetype: { hierarchyLevel: 1 } } };
+const issue = (n: number, summary: string, statusId: string, assignee: string | null, level = 0, parent?: object) => ({
   id: `100${n}`,
   key: `IT-${n}`,
   fields: {
@@ -31,6 +32,8 @@ const issue = (n: number, summary: string, statusId: string, assignee: string | 
     status: STATUSES.find(({ id }) => id === statusId)!,
     project: { id: "500" },
     assignee: assignee && { accountId: `acc-${assignee}`, displayName: NAMES[assignee] },
+    issuetype: { hierarchyLevel: level },
+    parent,
   },
 });
 
@@ -52,12 +55,21 @@ export const fake = {
     issue(2, "Update the laptops", "3", "beto"),
     issue(3, "Renew the licenses", "9", null),
   ],
+  // Una épica, una actividad suya y una subtarea de esa actividad.
+  epicIssues: [
+    issue(4, "Office move", "1", null, 1),
+    issue(5, "Pack the desks", "1", null, 0, EPIC),
+    issue(6, "Buy boxes", "1", null, -1, { id: "1005", fields: { summary: "Pack", issuetype: { hierarchyLevel: 0 } } }),
+  ],
 };
 
 let nextId = 1;
 
-export function installFakeAtlassian() {
+type Adapter = (config: InternalAxiosRequestConfig) => Promise<AxiosResponse>;
+
+export function installFakeAtlassian(google?: Adapter) {
   axios.defaults.adapter = async (config: InternalAxiosRequestConfig) => {
+    if (google && config.url?.includes("googleapis.com")) return google(config);
     const reply = (status: number, data: unknown = {}) => {
       const response = { status, data, statusText: "", headers: {}, config };
       if (status < 400) return response;
@@ -92,6 +104,11 @@ export function installFakeAtlassian() {
     if (path === "/myself") {
       return reply(200, { accountId: `acc-${person}`, displayName: NAMES[person], emailAddress: `${person}@acme.com` });
     }
+    if (path === "/user/bulk") {
+      const ids = (params as URLSearchParams).getAll("accountId");
+      const values = ids.map((id) => ({ accountId: id, displayName: NAMES[id.slice(4)] })).filter((u) => u.displayName);
+      return reply(200, { values });
+    }
     const visible = fake.projects.filter(({ hiddenFrom }) => hiddenFrom !== person);
     if (path === "/project/search") {
       // De a uno por página, para probar la paginación.
@@ -106,7 +123,7 @@ export function installFakeAtlassian() {
     }
 
     const [, issueId, isWorklog, worklogId] = path.match(/^\/issue\/(\w+)(\/worklog)?(?:\/(\w+))?$/) ?? [];
-    const found = fake.issues.find(({ id }) => id === issueId);
+    const found = [...fake.issues, ...fake.epicIssues].find(({ id }) => id === issueId);
     if (!found) return reply(404);
     if (!isWorklog) return reply(200, found);
 

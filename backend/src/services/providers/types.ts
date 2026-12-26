@@ -14,6 +14,8 @@ interface BaseProvider {
   // Solo si los tokens vencen. Falla con un rechazo cuando hay que volver a autorizar.
   refresh?(refreshToken: string): Promise<Tokens>;
   getAccount(token: string): Promise<ExternalAccount>;
+  // Nombres de otras cuentas, por id. Solo si no se guardan (`storesNames`).
+  getNames?(accountIds: string[], token: string): Promise<Map<string, string>>;
   // Tableros abiertos de los que la persona es miembro.
   getBoards(token: string): Promise<ExternalBoard[]>;
   // En el orden en que se ven en el tablero.
@@ -94,6 +96,9 @@ export interface ExternalItem {
   name: string;
   key?: string; // clave de la actividad en Jira, como IT-12
   closed: boolean;
+  // Épica a la que pertenece (o ella misma, si lo es); null si no tiene. Sin definir, no se
+  // sabe: Trello no tiene épicas, y en una lista las subtareas de Jira no la traen.
+  epic?: { id: string; name: string } | null;
   assignees: ExternalPerson[];
 }
 

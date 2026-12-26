@@ -3,7 +3,7 @@ import type { Board, Connection, Prisma, Provider, WorkItem } from "../generated
 import { HttpError } from "../httpError.js";
 import { openConnection } from "./connections.js";
 import type { ExternalBoard, ExternalItem, ExternalRef } from "./providers/types.js";
-import { isTimerExpired } from "./timeService.js";
+import { isTimerExpired, workedAt } from "./timeService.js";
 
 // Copia local de los tableros y las tareas del proveedor (ver ADR-0002). La app y su
 // API usan los ids propios de estas tablas; el del proveedor es `externalId`.
@@ -25,7 +25,14 @@ export function saveBoard(provider: Provider, board: ExternalBoard): Promise<Boa
 
 export function saveItem(board: Board, item: ExternalItem, listName: string | null): Promise<WorkItem> {
   const key = externalKey(board.provider, { site: board.site, externalId: item.externalId });
-  const data = { boardId: board.id, name: item.name, closed: item.closed, listName, lastSyncedAt: new Date() };
+  const data = {
+    boardId: board.id,
+    name: item.name,
+    closed: item.closed,
+    listName,
+    lastSyncedAt: new Date(),
+    ...(item.epic !== undefined && { epicId: item.epic?.id ?? "", epicName: item.epic?.name ?? null }),
+  };
   return prisma.workItem.upsert({
     where: { provider_site_externalId: key },
     update: data,
@@ -104,12 +111,12 @@ export async function getMyEntries(workItemId: number, userId: number) {
     where: { workItemId, userId, OR: [{ tipo: "actualizacion" }, { stoppedAt: { not: null } }] },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
   });
-  return entries.map(({ id, startedAt, stoppedAt, createdAt, durationMinutes, justificacion, synced }) => {
+  return entries.map(({ id, startedAt, stoppedAt, workDate, createdAt, durationMinutes, justificacion, synced }) => {
     const expired = startedAt && stoppedAt && isTimerExpired(startedAt, stoppedAt);
     return {
       id,
       kind: !startedAt ? "correction" : expired ? "expired" : "timer",
-      date: startedAt ?? createdAt,
+      date: startedAt ?? workedAt({ workDate, createdAt }),
       minutes: durationMinutes, // en una corrección, la diferencia: puede ser negativa
       reason: justificacion,
       synced,

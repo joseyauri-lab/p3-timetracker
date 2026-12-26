@@ -3,7 +3,12 @@ import { prisma } from "../db/prisma.js";
 import { Prisma } from "../generated/prisma/client.js";
 import { HttpError } from "../httpError.js";
 import { requireSession, type AuthLocals } from "../middleware/session.js";
-import { assertJustificacionValida, calculateDurationMinutes, isTimerExpired } from "../services/timeService.js";
+import {
+  assertJustificacionValida,
+  calculateDurationMinutes,
+  isTimerExpired,
+  parseWorkDate,
+} from "../services/timeService.js";
 import { closeExpiredTimer, getItemTimers, getMyTimers, recordInProvider } from "../services/timerLifecycle.js";
 import { getTotals, requireItemAccess } from "../services/workItems.js";
 
@@ -104,14 +109,16 @@ timerRouter.post("/timer/stop", async (req, res: Response<unknown, AuthLocals>) 
 // REEMPLAZA el tiempo de la persona en la tarjeta por el valor que envía ("me olvidé de
 // detener el cronómetro ayer"). Nunca toca el de los demás. Lo que se guarda es la
 // diferencia (nuevo - anterior), para que el historial sea una sucesión de cambios.
-// Justificación obligatoria (ver ADR-0003 y ADR-0010).
+// Justificación obligatoria (ver ADR-0003 y ADR-0010). `workDate` es el día en que se trabajó,
+// para los reportes semanales.
 timerRouter.post("/time/manual", async (req, res: Response<unknown, AuthLocals>) => {
   const { user } = res.locals;
-  const { cardId, myMinutes, justificacion } = (req.body ?? {}) as Record<string, unknown>;
+  const { cardId, myMinutes, justificacion, workDate: workDateInput } = (req.body ?? {}) as Record<string, unknown>;
   if (!Number.isInteger(myMinutes) || (myMinutes as number) < 0) {
     throw new HttpError(400, "invalid_time");
   }
   assertJustificacionValida(justificacion);
+  const workDate = parseWorkDate(workDateInput);
   const { item } = await requireItemAccess(cardId, user.connections);
 
   // La fila de la tarea queda bloqueada hasta terminar: dos correcciones simultáneas
@@ -121,7 +128,7 @@ timerRouter.post("/time/manual", async (req, res: Response<unknown, AuthLocals>)
     const before = await getTotals(item.id, user.id, tx);
     const durationMinutes = (myMinutes as number) - before.myMinutes;
     const { id: entryId } = await tx.timeEntry.create({
-      data: { workItemId: item.id, userId: user.id, tipo: "actualizacion", durationMinutes, justificacion },
+      data: { workItemId: item.id, userId: user.id, tipo: "actualizacion", durationMinutes, justificacion, workDate },
     });
     return { entryId, durationMinutes, totals: await getTotals(item.id, user.id, tx) };
   });

@@ -144,6 +144,9 @@ export function SignedIn() {
           </Link>
         }
       >
+        <Link to="/reports" className={`${linkStyle} link`}>
+          {t.header.reports}
+        </Link>
         <button type="button" onClick={signOut} className={`${linkStyle} link`}>
           {t.header.signOut}
         </button>
