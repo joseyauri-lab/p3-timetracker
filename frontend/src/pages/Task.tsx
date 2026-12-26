@@ -19,6 +19,7 @@ interface Entry {
 interface TaskData {
   id: number;
   name: string;
+  key: string | null; // clave de la actividad, solo en Jira
   board: { id: number; name: string };
   columnName: string | null;
   assignees: Person[];
@@ -41,7 +42,7 @@ export function Task() {
 function TaskDetail() {
   const { boardId, cardId } = useParams();
   const { t } = useI18n();
-  const { startTimer, notify } = useWorkspace();
+  const { provider, startTimer, notify } = useWorkspace();
   const [task, setTask] = useState<TaskData | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [starting, setStarting] = useState(false);
@@ -88,7 +89,9 @@ function TaskDetail() {
           <>
             <h1 className="page-title max-w-full text-balance break-words">{task.name}</h1>
             <p className="text-ink-soft">
-              {[task.columnName, formatPeople(t, task.assignees)].filter(Boolean).join(" · ")}
+              {[task.key, task.columnName, formatPeople(t, task.assignees)]
+                .filter(Boolean)
+                .join(" · ")}
             </p>
           </>
         )}
@@ -145,7 +148,7 @@ function TaskDetail() {
                 </button>
               </div>
             )}
-            <p className="text-sm text-pretty text-ink-soft">{t.task.savedWhere("Trello")}</p>
+            <p className="text-sm text-pretty text-ink-soft">{t.task.savedWhere[provider]}</p>
           </div>
           <History entries={task.entries} />
         </div>
@@ -156,6 +159,7 @@ function TaskDetail() {
 
 function History({ entries }: { entries: Entry[] }) {
   const { t, language } = useI18n();
+  const { provider } = useWorkspace();
   const day = new Intl.DateTimeFormat(language, { day: "numeric", month: "short" });
 
   return (
@@ -172,7 +176,7 @@ function History({ entries }: { entries: Entry[] }) {
               </span>
               {!entry.synced && (
                 <span className="text-sm font-medium text-warm-deep">
-                  {t.history.notSynced("Trello")}
+                  {t.history.notSynced[provider]}
                 </span>
               )}
             </span>

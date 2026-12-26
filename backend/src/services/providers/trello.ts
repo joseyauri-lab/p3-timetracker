@@ -1,5 +1,6 @@
 import axios, { AxiosError } from "axios";
 import { env } from "../../config/env.js";
+import { HttpError } from "../../httpError.js";
 import { buildAuditCommentText } from "../timeService.js";
 import { ProviderError, type ExternalItem, type TaskProvider } from "./types.js";
 
@@ -45,6 +46,22 @@ const toItem = (card: TrelloCard): ExternalItem => ({
 
 export const trello: TaskProvider = {
   label: "Trello",
+  storesNames: true,
+
+  // Flujo simple de token — ver docs/arquitectura-y-requisitos.md §7.1.
+  authorizeUrl(state) {
+    if (!env.trelloApiKey) throw new HttpError(503, "not_configured", "Trello");
+    const returnUrl = `${env.frontendUrl}/auth/callback${state ? `?state=${state}` : ""}`;
+    return (
+      `https://trello.com/1/authorize` +
+      `?expiration=never&scope=read,write&response_type=token` +
+      `&key=${env.trelloApiKey}` +
+      `&return_url=${encodeURIComponent(returnUrl)}`
+    );
+  },
+
+  // Trello le entrega al navegador el token definitivo, que no vence.
+  authenticate: async (token) => ({ accessToken: token }),
 
   async getAccount(token) {
     const me = await get<{ id: string; username: string; fullName?: string }>("/members/me", token);
@@ -64,6 +81,7 @@ export const trello: TaskProvider = {
     ]);
     const groupNames = new Map(organizations.map((org) => [org.id, org.displayName || org.name]));
     return boards.map((board) => ({
+      site: "",
       externalId: board.id,
       name: board.name,
       groupName: groupNames.get(board.idOrganization ?? "") ?? null,
@@ -71,18 +89,18 @@ export const trello: TaskProvider = {
   },
 
   // Trello ya devuelve las listas de izquierda a derecha.
-  getColumns: (boardId, token) => get(`/boards/${boardId}/lists`, token, { filter: "open", fields: "id,name" }),
+  getColumns: (board, token) => get(`/boards/${board.externalId}/lists`, token, { filter: "open", fields: "id,name" }),
 
-  async getOpenItems(boardId, token) {
-    const cards = await get<TrelloCard[]>(`/boards/${boardId}/cards`, token, {
+  async getOpenItems(board, token) {
+    const cards = await get<TrelloCard[]>(`/boards/${board.externalId}/cards`, token, {
       filter: "open",
       ...CARD_PARAMS,
     });
     return cards.map(toItem);
   },
 
-  async getItem(cardId, token) {
-    const card = await get<TrelloCard & { list?: { name: string } }>(`/cards/${cardId}`, token, {
+  async getItem(item, token) {
+    const card = await get<TrelloCard & { list?: { name: string } }>(`/cards/${item.externalId}`, token, {
       ...CARD_PARAMS,
       list: "true",
     });
@@ -91,8 +109,8 @@ export const trello: TaskProvider = {
 
   // El comentario es la única escritura que la app hace en Trello: los Custom
   // Fields se evaluaron y se descartaron (docs/adr/0005-descartar-custom-field-de-trello.md).
-  async recordTime(cardId, record, language, token) {
-    await trelloApi.post(`/cards/${cardId}/actions/comments`, null, {
+  async recordTime(item, record, language, token) {
+    await trelloApi.post(`/cards/${item.externalId}/actions/comments`, null, {
       params: { key: env.trelloApiKey, token, text: buildAuditCommentText(record, language) },
     });
   },

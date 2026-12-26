@@ -1,7 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useI18n, type Language } from "../i18n";
-import { apiFetch, errorText, fetchSession, trelloUsername, type ActiveTimer } from "../lib/api";
+import {
+  accountLabel,
+  accountOf,
+  apiFetch,
+  errorText,
+  fetchSession,
+  TOOL_NAMES,
+  type Account,
+  type ActiveTimer,
+} from "../lib/api";
 import { formatMinutes } from "../lib/format";
 import { WorkspaceContext, type Notice } from "../lib/workspace";
 import { Header } from "./Header";
@@ -16,7 +25,8 @@ export function SignedIn() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [timers, setTimers] = useState<ActiveTimer[] | null>(null);
-  const [username, setUsername] = useState<string>(); // de la cuenta de Trello conectada
+  const [account, setAccount] = useState<Account | null>(null);
+  const [sessionError, setSessionError] = useState<unknown>(null);
   const [stoppingId, setStoppingId] = useState<number | null>(null);
   const [notice, setNotice] = useState<(Notice & { path: string }) | null>(null);
 
@@ -44,20 +54,20 @@ export function SignedIn() {
   // elija otro mientras llega la respuesta.
   const picked = useRef(false);
   useEffect(() => {
-    let shown: string | undefined;
+    let shown: number | undefined;
     const load = () =>
       fetchSession()
         .then((session) => {
           if (!session) return; // la carga de cronómetros ya lleva al inicio
-          const current = trelloUsername(session);
           // En otra pestaña se entró con otra cuenta: esta mostraría los datos de la
           // anterior, pero registraría el tiempo a nombre de la nueva.
-          if (shown && shown !== current) return window.location.assign("/boards");
-          shown = current;
-          setUsername(current);
+          if (shown && shown !== session.userId) return window.location.assign("/boards");
+          shown = session.userId;
+          setAccount(accountOf(session));
+          setSessionError(null);
           if (!picked.current) setLanguage(session.language);
         })
-        .catch(() => {});
+        .catch(setSessionError);
     load();
     window.addEventListener("focus", load);
     return () => window.removeEventListener("focus", load);
@@ -105,7 +115,7 @@ export function SignedIn() {
   async function signOut() {
     try {
       await apiFetch("/api/auth/logout", { method: "POST" });
-      navigate("/", { replace: true, state: "signedOut" });
+      navigate("/", { replace: true, state: { signedOut: account?.provider } });
     } catch {
       // Ir al inicio daría a entender que la sesión se cerró, y sigue abierta.
       window.scrollTo(0, 0);
@@ -124,8 +134,12 @@ export function SignedIn() {
         onLanguage={saveLanguage}
         tool={
           <Link to="/" className={linkStyle}>
-            <strong className="font-semibold">Trello</strong>
-            {username && <span className="break-all">@{username}</span>}
+            {account && (
+              <>
+                <strong className="font-semibold">{TOOL_NAMES[account.provider]}</strong>
+                <span className="break-all">{accountLabel(account)}</span>
+              </>
+            )}
             <span className="link">{t.header.change}</span>
           </Link>
         }
@@ -140,10 +154,16 @@ export function SignedIn() {
       )}
       {shown && <NoticeBar notice={shown} />}
 
-      {timers ? (
-        <WorkspaceContext value={{ timers, startTimer, stopTimer, stoppingId, notify }}>
+      {timers && account ? (
+        <WorkspaceContext
+          value={{ provider: account.provider, timers, startTimer, stopTimer, stoppingId, notify }}
+        >
           <Outlet />
         </WorkspaceContext>
+      ) : !account && sessionError ? (
+        <p role="alert" className="px-gutter py-8 text-danger">
+          {errorText(t, sessionError)}
+        </p>
       ) : (
         <p className="px-gutter py-8 text-ink-soft">{t.loading}</p>
       )}

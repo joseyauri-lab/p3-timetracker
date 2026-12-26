@@ -6,6 +6,8 @@ export const ERROR_CODES = [
   "session_ended",
   "reconnect",
   "not_connected",
+  "not_configured", // faltan las claves de la aplicación en el servidor
+  "no_site", // la cuenta de Atlassian no tiene ningún sitio de Jira
   "access_denied",
   "provider_down",
   "too_many_requests",

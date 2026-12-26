@@ -12,23 +12,24 @@ export const en = {
     title: "Where do you keep your tasks?",
     intro: "Connect Trello or Jira and track time on the boards you already use.",
     trelloNote: "Time is added to the card as a comment",
-    signedOut:
-      "You are signed out. Trello may still be open in this browser: to use a different account, open Trello, switch accounts from the menu on your picture, and come back here.",
-    openTrello: "Open Trello",
-    trelloOpening: "Opening Trello…",
+    signedOut: (tool: string) =>
+      `You are signed out. ${tool} may still be open in this browser: to use a different account, open ${tool}, switch accounts from the menu on your picture, and come back here.`,
+    open: (tool: string) => `Open ${tool}`,
+    opening: (tool: string) => `Opening ${tool}…`,
     jiraNote: "Time is added to the task’s work log",
-    comingSoon: "Coming soon",
     signInNote:
-      "You sign in on Trello’s own page, with the account that is open there. To use a different one, switch accounts in Trello first. You only see the boards your account can open.",
+      "You sign in on Trello’s or Atlassian’s own page, with the account that is open there. To use a different one, switch accounts there first. You only see the boards your account can open.",
   },
   callback: {
-    connecting: "Connecting to Trello…",
-    connectedAs: "Trello connected this account:",
+    connecting: (tool: string) => `Connecting to ${tool}…`,
+    connectedAs: (tool: string) => `${tool} connected this account:`,
     continue: "Go to my boards",
     otherAccount: "Use another account",
-    noToken: "Trello did not complete the connection. Try connecting again.",
-    badState: "We could not verify that this connection came from Trello. Try connecting again.",
-    noCookie: "Your browser did not save the session. Check that it allows cookies and try again.",
+    noToken: (tool: string) => `${tool} did not complete the connection. Try connecting again.`,
+    badState: (tool: string) =>
+      `We could not verify that this connection came from ${tool}. Try connecting again.`,
+    noCookie: () =>
+      "Your browser did not save the session. Check that it allows cookies and try again.",
     back: "Back to the start",
   },
   boards: {
@@ -58,7 +59,10 @@ export const en = {
     everyone: (time: string) => `Everyone: ${time}`,
     start: "Start timer",
     correct: "Correct my time",
-    savedWhere: (tool: string) => `Saved time also appears as a comment on the ${tool} card.`,
+    savedWhere: {
+      trello: "Saved time also appears as a comment on the Trello card.",
+      jira: "Saved time also appears in the Jira work log.",
+    },
   },
   correction: {
     newTotal: "Your correct total",
@@ -76,7 +80,10 @@ export const en = {
     timer: "Timer",
     correction: "Correction",
     expired: "Closed after 12 hours, no time added",
-    notSynced: (tool: string) => `The comment did not reach ${tool}`,
+    notSynced: {
+      trello: "The comment did not reach Trello",
+      jira: "Waiting for Jira. We will send it again when you open this task.",
+    },
   },
   timer: {
     stop: "Stop and save",
@@ -95,6 +102,9 @@ export const en = {
     session_ended: () => "Your session ended. Connect again.",
     reconnect: (tool: string) => `Your ${tool} connection expired or was removed. Connect again.`,
     not_connected: (tool: string) => `Your ${tool} account is not connected.`,
+    not_configured: (tool: string) => `The ${tool} connection is not ready yet. Try again later.`,
+    no_site: () =>
+      "Your Atlassian account has no Jira site. Connect with the account you use for Jira.",
     access_denied: (tool: string) => `${tool} does not let you open this board or card.`,
     provider_down: (tool: string) =>
       `${tool} is not available right now. Try again in a few minutes.`,

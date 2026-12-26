@@ -13,6 +13,7 @@ interface Column {
 interface Card {
   id: number;
   name: string;
+  key: string | null; // clave de la actividad, solo en Jira
   columnId: string;
   assignees: Person[];
   totalMinutes: number; // entre todas las personas
@@ -42,7 +43,7 @@ export function Board() {
   const cards = (board?.cards ?? [])
     .filter((card) => !onlyMine || card.assignees.some(({ isMe }) => isMe))
     .sort((a, b) => compare(a.name, b.name));
-  // En el orden de Trello, también las vacías. Al final, las tarjetas cuya lista está
+  // En el orden que manda el servidor, también las vacías. Al final, las tarjetas cuya lista está
   // archivada, si las hay.
   const known = new Set(board?.columns.map(({ id }) => id));
   const columns = (board?.columns ?? []).map(({ id, name }) => ({
@@ -108,7 +109,9 @@ export function Board() {
                     {card.name}
                   </span>
                   <span className="flex flex-wrap justify-between gap-x-3 gap-y-1 text-sm text-ink-soft">
-                    <span className="min-w-0 break-words">{formatPeople(t, card.assignees)}</span>
+                    <span className="min-w-0 break-words">
+                      {[card.key, formatPeople(t, card.assignees)].filter(Boolean).join(" · ")}
+                    </span>
                     <span
                       className={`font-mono font-medium tabular-nums ${timer ? "text-warm-deep" : "text-ink"}`}
                     >

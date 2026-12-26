@@ -12,24 +12,24 @@ export const es: Messages = {
     title: "¿Dónde llevas tus tareas?",
     intro: "Conecta Trello o Jira y registra tu tiempo en los tableros que ya usas.",
     trelloNote: "El tiempo se agrega como comentario en la tarjeta",
-    signedOut:
-      "Cerraste la sesión. Trello puede seguir abierto en este navegador: para usar otra cuenta, abre Trello, cambia de cuenta desde el menú de tu foto y vuelve aquí.",
-    openTrello: "Abrir Trello",
-    trelloOpening: "Abriendo Trello…",
+    signedOut: (tool) =>
+      `Cerraste la sesión. ${tool} puede seguir abierto en este navegador: para usar otra cuenta, abre ${tool}, cambia de cuenta desde el menú de tu foto y vuelve aquí.`,
+    open: (tool) => `Abrir ${tool}`,
+    opening: (tool) => `Abriendo ${tool}…`,
     jiraNote: "El tiempo se agrega al registro de trabajo de la tarea",
-    comingSoon: "Próximamente",
     signInNote:
-      "Inicias sesión en la página de Trello, con la cuenta que esté abierta ahí. Para usar otra, cambia primero de cuenta en Trello. Solo ves los tableros que tu cuenta puede abrir.",
+      "Inicias sesión en la página de Trello o de Atlassian, con la cuenta que esté abierta ahí. Para usar otra, cambia primero de cuenta en esa página. Solo ves los tableros que tu cuenta puede abrir.",
   },
   callback: {
-    connecting: "Conectando con Trello…",
-    connectedAs: "Trello conectó esta cuenta:",
+    connecting: (tool) => `Conectando con ${tool}…`,
+    connectedAs: (tool) => `${tool} conectó esta cuenta:`,
     continue: "Ir a mis tableros",
     otherAccount: "Usar otra cuenta",
-    noToken: "Trello no completó la conexión. Intenta conectarte de nuevo.",
-    badState:
-      "No pudimos comprobar que esta conexión viene de Trello. Intenta conectarte de nuevo.",
-    noCookie: "Tu navegador no guardó la sesión. Revisa que permita cookies e intenta de nuevo.",
+    noToken: (tool) => `${tool} no completó la conexión. Intenta conectarte de nuevo.`,
+    badState: (tool) =>
+      `No pudimos comprobar que esta conexión viene de ${tool}. Intenta conectarte de nuevo.`,
+    noCookie: () =>
+      "Tu navegador no guardó la sesión. Revisa que permita cookies e intenta de nuevo.",
     back: "Volver al inicio",
   },
   boards: {
@@ -59,8 +59,10 @@ export const es: Messages = {
     everyone: (time) => `Todo el equipo: ${time}`,
     start: "Iniciar cronómetro",
     correct: "Corregir mi tiempo",
-    savedWhere: (tool) =>
-      `El tiempo guardado también aparece como comentario en la tarjeta de ${tool}.`,
+    savedWhere: {
+      trello: "El tiempo guardado también aparece como comentario en la tarjeta de Trello.",
+      jira: "El tiempo guardado también aparece en el registro de trabajo de Jira.",
+    },
   },
   correction: {
     newTotal: "Tu total correcto",
@@ -77,7 +79,10 @@ export const es: Messages = {
     timer: "Cronómetro",
     correction: "Corrección",
     expired: "Cerrado a las 12 horas, sin sumar tiempo",
-    notSynced: (tool) => `El comentario no llegó a ${tool}`,
+    notSynced: {
+      trello: "El comentario no llegó a Trello",
+      jira: "Pendiente de Jira. Lo enviaremos de nuevo cuando abras esta tarea.",
+    },
   },
   timer: {
     stop: "Detener y guardar",
@@ -96,6 +101,9 @@ export const es: Messages = {
     session_ended: () => "Tu sesión terminó. Vuelve a conectarte.",
     reconnect: (tool) => `Tu conexión con ${tool} venció o la quitaste. Vuelve a conectarte.`,
     not_connected: (tool) => `Tu cuenta de ${tool} no está conectada.`,
+    not_configured: (tool) => `La conexión con ${tool} todavía no está lista. Intenta más tarde.`,
+    no_site: () =>
+      "Tu cuenta de Atlassian no tiene ningún sitio de Jira. Conéctate con la cuenta que usas en Jira.",
     access_denied: (tool) => `${tool} no te permite abrir este tablero o tarjeta.`,
     provider_down: (tool) =>
       `${tool} no está disponible en este momento. Intenta de nuevo en unos minutos.`,

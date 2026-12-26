@@ -1,9 +1,9 @@
 import { prisma } from "../db/prisma.js";
 import { Language, Prisma, type Provider, type User } from "../generated/prisma/client.js";
 import { HttpError } from "../httpError.js";
-import { encrypt } from "./cryptoService.js";
+import { toStored } from "./connections.js";
 import { getProvider } from "./providers/index.js";
-import { ProviderError, type ExternalAccount } from "./providers/types.js";
+import { ProviderError, type ExternalAccount, type Tokens } from "./providers/types.js";
 
 export function parseLanguage(value: unknown): Language {
   if (!Object.values<unknown>(Language).includes(value)) throw new HttpError(400, "bad_request");
@@ -14,27 +14,28 @@ export async function setLanguage(userId: number, language: Language): Promise<v
   await prisma.user.update({ where: { id: userId }, data: { language } });
 }
 
-// Pregunta al proveedor de quién es el token y crea o actualiza a esa persona. Es el
-// único momento en que un token llega desde el navegador.
-export async function signIn(provider: Provider, token: string): Promise<User> {
+// Termina la autorización con lo que el proveedor le entregó al navegador (el token de Trello
+// o un código de Atlassian), averigua de quién es y crea o actualiza a esa persona.
+export async function signIn(provider: Provider, grant: string): Promise<User> {
   const api = getProvider(provider);
-  let account;
+  let tokens: Tokens;
+  let account: ExternalAccount;
   try {
-    account = await api.getAccount(token);
+    tokens = await api.authenticate(grant);
+    account = await api.getAccount(tokens.accessToken);
   } catch (err) {
     if (err instanceof ProviderError && err.isRejection) {
       throw new HttpError(401, "reconnect", api.label);
     }
     throw err;
   }
-  // Cifrado en reposo (AES-256-GCM, ver cryptoService.ts).
-  return saveConnection(provider, account, encrypt(token));
+  return saveConnection(provider, api.storesNames ? account : { ...account, username: "", displayName: "" }, tokens);
 }
 
 // Actualiza la cuenta o, la primera vez, crea también a la persona.
-async function saveConnection(provider: Provider, account: ExternalAccount, accessToken: string): Promise<User> {
+async function saveConnection(provider: Provider, account: ExternalAccount, tokens: Tokens): Promise<User> {
   const key = { provider, externalAccountId: account.externalId };
-  const data = { username: account.username, accessToken };
+  const data = { username: account.username, ...toStored(tokens) };
   const save = () =>
     prisma.connection.upsert({
       where: { provider_externalAccountId: key },

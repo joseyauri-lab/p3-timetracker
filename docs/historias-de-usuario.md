@@ -6,13 +6,13 @@ Formato: `Como <rol>, quiero <acción>, para <beneficio>` + criterios de aceptac
 
 ---
 
-## Épica 1 — Autenticación con Trello
+## Épica 1 — Autenticación con Trello o Jira
 
 ### HU-01 — Conectar mi cuenta de Trello
 **Como** usuario, **quiero** conectar mi cuenta de Trello con un clic, **para** no tener que crear ni recordar una contraseña nueva para esta app.
 
 **Criterios de aceptación:**
-- La primera pantalla pregunta dónde están mis tareas: Trello o Jira (este último, «próximamente»).
+- La primera pantalla pregunta dónde están mis tareas: Trello o Jira.
 - Al elegir Trello, soy redirigido a la pantalla oficial de autorización de Trello.
 - Si apruebo el acceso, vuelvo a la app ya con sesión iniciada.
 - Cada usuario autoriza con su propia cuenta — nadie necesita pedir o generar un token manualmente (ver `docs/adr/` para el porqué del flujo elegido).
@@ -95,6 +95,14 @@ Formato: `Como <rol>, quiero <acción>, para <beneficio>` + criterios de aceptac
 - Una tarjeta donde tengo un cronómetro activo se destaca y muestra el tiempo corriendo. Si es de otra persona, lo dice en un texto aparte.
 - Un tablero con al menos una tarjeta mía en curso también se destaca en la lista de tableros.
 - Desde la pantalla del cronómetro, hay un enlace para volver a la lista de tarjetas sin detener el cronómetro activo (para poder atender otra tarjeta en paralelo).
+
+### HU-06b — Ver el registro reflejado en Jira
+**Como** usuario de Jira, **quiero** que mi tiempo quede en el registro de trabajo de la actividad, **para** no cargarlo dos veces.
+
+**Criterios de aceptación:**
+- Al detener el cronómetro aparece en Jira un registro a mi nombre, con la hora de inicio y la duración.
+- Al corregir mi tiempo, la suma de los registros que creó la app queda igual a mi total. Los de otras personas y los que cargué directamente en Jira no cambian.
+- Si Jira no responde, el historial dice que está pendiente y se envía al volver a abrir la actividad, sin duplicarse (ver ADR-0013).
 
 ---
 

@@ -178,7 +178,7 @@ test("el login con un token inválido responde 401 y no abre sesión", async () 
 });
 
 test("cerrar sesión la anula en el servidor, no solo en el navegador", async () => {
-  assert.equal((await call("GET", "/auth/session", anaCookie)).body.displayName, "ana");
+  assert.equal((await call("GET", "/auth/session", anaCookie)).body.accounts[0].displayName, "ana");
   assert.equal((await call("POST", "/auth/logout", anaCookie)).status, 200);
   assert.equal((await call("GET", "/auth/session", anaCookie)).status, 401);
   assert.equal((await call("GET", "/auth/session", betoCookie)).status, 200);
@@ -186,7 +186,7 @@ test("cerrar sesión la anula en el servidor, no solo en el navegador", async ()
 
 test("entrar con otra cuenta en el mismo navegador anula la sesión anterior", async () => {
   const cookie = await signIn("token-beto", anaCookie);
-  assert.equal((await call("GET", "/auth/session", cookie)).body.displayName, "beto");
+  assert.equal((await call("GET", "/auth/session", cookie)).body.accounts[0].displayName, "beto");
   assert.equal((await call("GET", "/auth/session", anaCookie)).status, 401);
 });
 
@@ -197,9 +197,9 @@ test("cada navegador recibe solo la cuenta y los tableros de su propia sesión",
       boards: (await call("GET", "/boards", cookie)).body.map((b: { name: string }) => b.name),
     })),
   );
-  assert.deepEqual(forAna!.session.accounts, [{ provider: "trello", username: "ana" }]);
+  assert.deepEqual(forAna!.session.accounts, [{ provider: "trello", username: "ana", displayName: "ana" }]);
   assert.deepEqual(forAna!.boards, ["board1"]);
-  assert.deepEqual(forExterno!.session.accounts, [{ provider: "trello", username: "externo" }]);
+  assert.deepEqual(forExterno!.session.accounts, [{ provider: "trello", username: "externo", displayName: "externo" }]);
   assert.deepEqual(forExterno!.boards, ["board2"]);
 });
 
@@ -437,6 +437,7 @@ test("de los tableros a la tarjeta, empezando con la base vacía", async () => {
   assert.deepEqual(list.cards[0], {
     id,
     name: "Tarjeta",
+    key: null,
     columnId: "l1",
     assignees: [{ name: "ana", isMe: true }],
     myMinutes: 0,
