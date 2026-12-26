@@ -250,7 +250,7 @@ Se hace una sola vez, en la [consola de Atlassian](https://developer.atlassian.c
 2. **Permissions → Jira API → Add → Configure → Classic scopes**: `read:jira-work`, `write:jira-work` y `read:jira-user`.
 3. **Authorization → OAuth 2.0 (3LO)**: el Callback URL es `<FRONTEND_URL>/auth/jira/callback`, exacto.
 4. **Settings**: copia el Client ID y el Secret a `JIRA_CLIENT_ID` y `JIRA_CLIENT_SECRET` en el backend de Render.
-5. **Distribution → Sharing**: hasta activarlo, solo puede entrar quien registró la app.
+5. **Distribution → Edit → Sharing**: hasta activarlo, solo puede entrar quien registró la app. Si pide una política de privacidad, es `<FRONTEND_URL>/privacy`. La app no guarda datos personales de Atlassian ([ADR-0013](adr/0013-conexion-con-jira.md)).
 
 El sitio de Jira debe tener activo el seguimiento de tiempo. Si al entrar Atlassian dice que un administrador debe autorizar la app, lo resuelve el administrador del sitio.
 

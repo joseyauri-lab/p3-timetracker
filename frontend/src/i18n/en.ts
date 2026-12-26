@@ -17,6 +17,7 @@ export const en = {
     open: (tool: string) => `Open ${tool}`,
     opening: (tool: string) => `Opening ${tool}…`,
     jiraNote: "Time is added to the task’s work log",
+    slow: "The server is waking up. This can take about a minute.",
     signInNote:
       "You sign in on Trello’s or Atlassian’s own page, with the account that is open there. To use a different one, switch accounts there first. You only see the boards your account can open.",
   },
@@ -31,6 +32,21 @@ export const en = {
     noCookie: () =>
       "Your browser did not save the session. Check that it allows cookies and try again.",
     back: "Back to the start",
+  },
+  privacy: {
+    title: "Privacy",
+    intro: "P3-TimeTracker stores only what it needs to track your time:",
+    items: {
+      trello: "Trello: your account id, name and username.",
+      jira: "Jira: only your account id. Your name and email are requested from Jira each time they are shown.",
+      access: "The access Trello or Atlassian gives the app, encrypted.",
+      time: "The names of the boards and tasks you open, your timers, your corrections and their reasons.",
+      session: "Your language and your open sessions.",
+    },
+    use: "The app uses this data only to show your boards and record your time in Trello or Jira. It is not sold and there is no advertising. It is stored with Supabase and the app runs on Render.",
+    seen: "People who can open a task also see its total time. Records sent to Trello or Jira follow the permissions there.",
+    remove:
+      "You can remove the app’s access at any time from your Trello or Atlassian account. To have your data deleted, ask the person who gave you access to the app.",
   },
   boards: {
     title: "Your boards",
@@ -103,6 +119,7 @@ export const en = {
     reconnect: (tool: string) => `Your ${tool} connection expired or was removed. Connect again.`,
     not_connected: (tool: string) => `Your ${tool} account is not connected.`,
     not_configured: (tool: string) => `The ${tool} connection is not ready yet. Try again later.`,
+    not_opened: (tool: string) => `We could not open ${tool}. Check your connection and try again.`,
     no_site: () =>
       "Your Atlassian account has no Jira site. Connect with the account you use for Jira.",
     access_denied: (tool: string) => `${tool} does not let you open this board or card.`,

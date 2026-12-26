@@ -1,14 +1,19 @@
-import { useState } from "react";
-import { useLocation } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { Header } from "../components/Header";
 import { useI18n } from "../i18n";
-import { apiFetch, errorText, TOOL_NAMES, type Provider } from "../lib/api";
+import { ApiError, apiFetch, errorText, TOOL_NAMES, type Provider } from "../lib/api";
 
 // Donde la persona ve y cambia la cuenta que tiene abierta.
 const ACCOUNT_PAGES: Record<Provider, string> = {
   trello: "https://trello.com",
   jira: "https://id.atlassian.com/manage-profile",
 };
+
+// El servidor gratuito se duerme si nadie lo usa, y despertarlo puede tardar cerca de un minuto.
+const SLOW_MS = 5_000;
+const GIVE_UP_MS = 90_000;
+const LEAVE_MS = 20_000; // para que se abra la página del proveedor
 
 // Primera pantalla: con qué aplicación conectarse. Pasa siempre por la página de Trello o de
 // Atlassian, aunque haya una sesión abierta en este navegador, para que la persona elija con
@@ -20,7 +25,27 @@ export function Connect() {
   const { t } = useI18n();
   const signedOut: Provider | undefined = useLocation().state?.signedOut;
   const [opening, setOpening] = useState<Provider | null>(null);
+  const [slow, setSlow] = useState(false);
   const [error, setError] = useState<unknown>(null);
+
+  // Al volver con "Atrás", el navegador puede mostrar esta página tal como quedó al salir: con
+  // el botón bloqueado en "Abriendo…".
+  useEffect(() => {
+    const reset = (event: PageTransitionEvent) => {
+      if (event.persisted) setOpening(null);
+    };
+    window.addEventListener("pageshow", reset);
+    return () => window.removeEventListener("pageshow", reset);
+  }, []);
+
+  useEffect(() => {
+    if (!opening) return;
+    const timer = setTimeout(setSlow, SLOW_MS, true);
+    return () => {
+      clearTimeout(timer);
+      setSlow(false);
+    };
+  }, [opening]);
 
   async function open(provider: Provider) {
     setOpening(provider);
@@ -34,8 +59,12 @@ export function Connect() {
 
       const { url } = await apiFetch<{ url: string }>(
         `/api/auth/${provider}/authorize-url?state=${encodeURIComponent(state)}`,
+        { signal: AbortSignal.timeout(GIVE_UP_MS) },
       );
       window.location.href = url;
+      // Si la página cambia, esto no llega a ejecutarse.
+      await new Promise((resolve) => setTimeout(resolve, LEAVE_MS));
+      throw new ApiError("not_opened", TOOL_NAMES[provider]);
     } catch (err) {
       setError(err);
       setOpening(null);
@@ -101,12 +130,20 @@ export function Connect() {
               </svg>
             </button>
           ))}
+          {slow && (
+            <p role="status" className="text-ink-soft">
+              {t.connect.slow}
+            </p>
+          )}
           {error !== null && (
             <p role="alert" className="text-danger">
               {errorText(t, error)}
             </p>
           )}
           <p className="mt-1 text-sm text-pretty text-ink-soft">{t.connect.signInNote}</p>
+          <Link to="/privacy" className="link self-start text-sm text-ink-soft">
+            {t.privacy.title}
+          </Link>
         </div>
       </main>
     </div>

@@ -18,6 +18,7 @@ export const fr: Messages = {
     open: (tool) => `Ouvrir ${tool}`,
     opening: (tool) => `Ouverture de ${tool}…`,
     jiraNote: "Le temps est ajouté au journal de travail de la tâche",
+    slow: "Le serveur se réveille. Cela peut prendre environ une minute.",
     signInNote:
       "La connexion se fait sur la page de Trello ou d’Atlassian, avec le compte qui y est ouvert. Pour en utiliser un autre, changez d’abord de compte sur cette page. Vous ne voyez que les tableaux accessibles avec votre compte.",
   },
@@ -32,6 +33,21 @@ export const fr: Messages = {
     noCookie: () =>
       "Votre navigateur n’a pas enregistré la session. Vérifiez qu’il accepte les cookies et réessayez.",
     back: "Retour à l’accueil",
+  },
+  privacy: {
+    title: "Confidentialité",
+    intro: "P3-TimeTracker conserve uniquement ce qui sert à suivre votre temps :",
+    items: {
+      trello: "Trello : l’identifiant de votre compte, votre nom et votre nom d’utilisateur.",
+      jira: "Jira : uniquement l’identifiant de votre compte. Votre nom et votre adresse e-mail sont demandés à Jira à chaque affichage.",
+      access: "L’accès que Trello ou Atlassian donne à l’application, chiffré.",
+      time: "Les noms des tableaux et des tâches que vous ouvrez, vos chronomètres, vos corrections et leurs motifs.",
+      session: "Votre langue et vos sessions ouvertes.",
+    },
+    use: "L’application utilise ces données uniquement pour afficher vos tableaux et enregistrer votre temps dans Trello ou Jira. Elles ne sont pas vendues et il n’y a pas de publicité. Elles sont conservées chez Supabase et l’application fonctionne sur Render.",
+    seen: "Les personnes qui peuvent ouvrir une tâche voient aussi son temps total. Ce qui est envoyé à Trello ou Jira suit les autorisations de ces outils.",
+    remove:
+      "Vous pouvez retirer l’accès de l’application à tout moment depuis votre compte Trello ou Atlassian. Pour faire supprimer vos données, adressez-vous à la personne qui vous a donné accès à l’application.",
   },
   boards: {
     title: "Vos tableaux",
@@ -104,6 +120,7 @@ export const fr: Messages = {
     reconnect: (tool) => `Votre connexion à ${tool} a expiré ou a été retirée. Reconnectez-vous.`,
     not_connected: (tool) => `Votre compte ${tool} n’est pas connecté.`,
     not_configured: (tool) => `La connexion à ${tool} n’est pas encore prête. Réessayez plus tard.`,
+    not_opened: (tool) => `Impossible d’ouvrir ${tool}. Vérifiez votre connexion et réessayez.`,
     no_site: () =>
       "Votre compte Atlassian n’a aucun site Jira. Connectez-vous avec le compte que vous utilisez dans Jira.",
     access_denied: (tool) => `${tool} ne vous permet pas d’ouvrir ce tableau ou cette carte.`,

@@ -17,6 +17,7 @@ export const es: Messages = {
     open: (tool) => `Abrir ${tool}`,
     opening: (tool) => `Abriendo ${tool}…`,
     jiraNote: "El tiempo se agrega al registro de trabajo de la tarea",
+    slow: "El servidor se está despertando. Puede tardar cerca de un minuto.",
     signInNote:
       "Inicias sesión en la página de Trello o de Atlassian, con la cuenta que esté abierta ahí. Para usar otra, cambia primero de cuenta en esa página. Solo ves los tableros que tu cuenta puede abrir.",
   },
@@ -31,6 +32,21 @@ export const es: Messages = {
     noCookie: () =>
       "Tu navegador no guardó la sesión. Revisa que permita cookies e intenta de nuevo.",
     back: "Volver al inicio",
+  },
+  privacy: {
+    title: "Privacidad",
+    intro: "P3-TimeTracker guarda solo lo necesario para registrar tu tiempo:",
+    items: {
+      trello: "Trello: el identificador de tu cuenta, tu nombre y tu usuario.",
+      jira: "Jira: solo el identificador de tu cuenta. Tu nombre y tu correo se le piden a Jira cada vez que se muestran.",
+      access: "El acceso que Trello o Atlassian le dan a la aplicación, cifrado.",
+      time: "Los nombres de los tableros y las tareas que abres, tus cronómetros, tus correcciones y sus motivos.",
+      session: "Tu idioma y tus sesiones abiertas.",
+    },
+    use: "La aplicación usa estos datos solo para mostrar tus tableros y registrar tu tiempo en Trello o Jira. No se venden y no hay publicidad. Se guardan en Supabase y la aplicación funciona en Render.",
+    seen: "Quien puede abrir una tarea también ve su tiempo total. Los registros enviados a Trello o Jira siguen los permisos de allá.",
+    remove:
+      "Puedes quitarle el acceso a la aplicación cuando quieras desde tu cuenta de Trello o de Atlassian. Para que se borren tus datos, pídeselo a quien te dio acceso a la aplicación.",
   },
   boards: {
     title: "Tus tableros",
@@ -102,6 +118,7 @@ export const es: Messages = {
     reconnect: (tool) => `Tu conexión con ${tool} venció o la quitaste. Vuelve a conectarte.`,
     not_connected: (tool) => `Tu cuenta de ${tool} no está conectada.`,
     not_configured: (tool) => `La conexión con ${tool} todavía no está lista. Intenta más tarde.`,
+    not_opened: (tool) => `No pudimos abrir ${tool}. Revisa tu conexión e intenta de nuevo.`,
     no_site: () =>
       "Tu cuenta de Atlassian no tiene ningún sitio de Jira. Conéctate con la cuenta que usas en Jira.",
     access_denied: (tool) => `${tool} no te permite abrir este tablero o tarjeta.`,
