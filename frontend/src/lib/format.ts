@@ -17,6 +17,16 @@ export function formatSignedMinutes(minutes: number): string {
   return `${minutes < 0 ? "−" : "+"}${formatMinutes(Math.abs(minutes))}`;
 }
 
+// Como en el PDF y en la hoja de horas: "h:mm".
+export function formatHours(minutes: number): string {
+  const total = Math.abs(minutes);
+  return `${minutes < 0 ? "−" : ""}${Math.floor(total / 60)}:${pad(total % 60)}`;
+}
+
+// El día de hoy en Vancouver, que desde marzo de 2026 es UTC-7 todo el año (ver
+// backend/src/services/reports/weeks.ts).
+export const today = () => new Date(Date.now() - 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
 // Tiempo transcurrido de un cronómetro. Nunca negativo: entre que el servidor guarda la
 // hora de inicio y el primer tic, el reloj del navegador puede ir un poco atrás. Es solo
 // lo que se ve; la duración real la calcula el servidor.

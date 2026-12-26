@@ -3,6 +3,7 @@
 export const en = {
   loading: "Loading…",
   header: {
+    reports: "Reports",
     language: "Language",
     change: "Change",
     signOut: "Sign out",
@@ -41,6 +42,8 @@ export const en = {
       jira: "Jira: only your account id. Your name and email are requested from Jira each time they are shown.",
       access: "The access Trello or Atlassian gives the app, encrypted.",
       time: "The names of the boards and tasks you open, your timers, your corrections and their reasons.",
+      report:
+        "If your company uses the weekly reports: the name that appears on yours, and the official name of each project. The reports are saved in the company’s Google Drive.",
       session: "Your language and your open sessions.",
     },
     use: "The app uses this data only to show your boards and record your time in Trello or Jira. It is not sold and there is no advertising. It is stored with Supabase and the app runs on Render.",
@@ -86,6 +89,8 @@ export const en = {
     minutes: "minutes",
     replaces:
       "This replaces your total. It is not added to it, and other people’s time does not change.",
+    date: "Day you worked",
+    dateHint: "Weekly reports count the change on this day.",
     reason: "Reason (required)",
     save: "Save correction",
     cancel: "Cancel",
@@ -112,6 +117,65 @@ export const en = {
     expired:
       "The timer had been running for more than 12 hours, so it was closed without adding time. If you worked that time, add it with “Correct my time”.",
   },
+  reports: {
+    title: "Weekly report",
+    intro: "Real hours, Monday to Sunday, Vancouver time.",
+    settings: "People and projects",
+    notEnabled: "Your account is not enabled for reports yet. Ask the person who manages them.",
+    code: (code: string) => `Your account code: ${code}`,
+    noPeople: "There is nobody to report on yet. Add the first person in “People and projects”.",
+    noWeeks: "No week can be generated yet.",
+    person: "Person",
+    week: "Week",
+    weekName: (week: string) => `Week ${week}`,
+    hours: "hours",
+    activeDays: "days with activity",
+    projects: "projects",
+    byProject: "Summary by project",
+    byDay: "Daily detail",
+    empty: "There is no time recorded this week.",
+    openTimers: "These timers are still running and are not included:",
+    unassigned:
+      "These boards have time but no official name. The person who manages reports has to assign it:",
+    negative: "These days end up below zero. Fix the corrections that cause it:",
+    notes: "Weekly additional information",
+    notesHint: "Appears in the PDF, in English like the rest of it. If empty, it says “None”.",
+    download: "Download PDF",
+    publish: "Generate and update",
+    confirm: (name: string) =>
+      `This updates the hours sheet of ${name} and saves the PDF in Google Drive. If the week was already there, it is replaced.`,
+    confirmYes: "Yes, generate",
+    working: "Generating…",
+    notReady: "Google Drive is not connected yet. You can download the PDF.",
+    done: "The sheet is up to date and the PDF is saved.",
+    partial:
+      "The sheet is up to date, but the PDF could not be saved. Generate again to complete it.",
+    openSheet: "Open the sheet",
+    openPdf: "Open the PDF",
+  },
+  reportSettings: {
+    back: "Weekly report",
+    people: "People",
+    peopleHint:
+      "The short name starts the name of their files. If you change it, also rename their files in Drive.",
+    fileName: "Short name for files",
+    fullName: "Full name in the report",
+    add: "Add person",
+    save: "Save",
+    saved: "Saved",
+    accounts: "Accounts",
+    accountsHint:
+      "Choose whose hours each account records. Someone with Trello and Jira has two accounts: assign both to them.",
+    nobody: "Not in reports",
+    projects: "Projects",
+    projectsHint:
+      "Boards and Jira epics with recorded time. Write the official name exactly as it appears in the hours sheet.",
+    noProjects: "There is no recorded time from the people above yet.",
+    noEpic: "Tasks without an epic",
+    officialName: "Official name",
+    include: "In reports",
+    pending: "Not assigned",
+  },
   errors: {
     network: () => "We could not reach the server. Check your connection and try again.",
     bad_request: () => "Something went wrong. Reload the page and try again.",
@@ -133,6 +197,23 @@ export const en = {
     not_your_timer: () => "Only the person who started a timer can stop it.",
     invalid_time: () => "Enter hours and minutes as whole numbers, 0 or more.",
     reason_required: () => "Write a reason to save the correction.",
+    invalid_work_date: () => "Choose the day you worked, up to today.",
+    report_not_enabled: () => "You cannot generate this person’s report.",
+    report_admin_only: () => "Only the person who manages reports can change this.",
+    report_week_unavailable: () => "This week cannot be generated from the app.",
+    report_blocked: () => "The report has something to fix first. Check the notices above.",
+    report_running: () => "This report is already being generated. Wait a moment.",
+    report_name_taken: () => "Someone already uses that short name.",
+    report_name_invalid: () =>
+      "Write a name. The short one can only have letters, numbers, spaces, periods and underscores.",
+    report_billed: (project: string) =>
+      `“${project}” is already marked as billed and its hours would change. Nothing was written to the sheet.`,
+    report_sheet_unexpected: (place: string) =>
+      `The hours sheet is not as expected (${place}). Nothing was written.`,
+    report_check_failed: () =>
+      "The sheet was updated, but its totals do not match the report. Review it before using it.",
+    report_google_denied: () =>
+      "Google Drive did not allow it. Check that the folder and the logo are shared with the reports account.",
     internal: () => "Something went wrong on our side. Try again in a few minutes.",
   },
 };

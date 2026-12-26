@@ -104,6 +104,25 @@ Formato: `Como <rol>, quiero <acción>, para <beneficio>` + criterios de aceptac
 - Al corregir mi tiempo, la suma de los registros que creó la app queda igual a mi total. Los de otras personas y los que cargué directamente en Jira no cambian.
 - Si Jira no responde, el historial dice que está pendiente y se envía al volver a abrir la actividad, sin duplicarse (ver ADR-0013).
 
+### HU-10 — Generar mi reporte semanal
+**Como** persona habilitada, **quiero** elegir una semana y generar mi reporte de horas, **para** entregarlo sin armarlo a mano.
+
+**Criterios de aceptación:**
+- Veo una vista previa con el total, el resumen por proyecto y el detalle por día antes de generar.
+- Al generar se actualizan solo las filas de esa semana en mi hoja de horas y se guarda el PDF en Drive. Mis archivos empiezan con mi nombre. Repetirlo no duplica nada.
+- No puedo generar si hay un tablero sin nombre oficial o un día en negativo, y la pantalla dice cuál.
+- Una fila marcada como facturada no cambia: si el reporte la cambiaría, no se escribe nada.
+- Solo puedo generar mis propias horas.
+
+### HU-11 — Administrar los reportes
+**Como** administrador, **quiero** generar el reporte de cualquier persona y definir quién participa, **para** tener las horas de toda la compañía con los mismos nombres de proyecto.
+
+**Criterios de aceptación:**
+- Elijo a la persona en la misma página del reporte.
+- Asigno cada cuenta de Trello o Jira a una persona; dos cuentas de la misma persona suman en un solo reporte.
+- Asigno el nombre oficial de cada tablero o épica de Jira, o lo dejo fuera de los reportes.
+- Quien no es administrador no puede abrir ni cambiar esta configuración.
+
 ---
 
 ## Épica 4 — Identidad visual

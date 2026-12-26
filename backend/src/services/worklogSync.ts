@@ -1,7 +1,7 @@
 import { prisma } from "../db/prisma.js";
 import type { TimeEntry, WorkItem } from "../generated/prisma/client.js";
 import { openConnection } from "./connections.js";
-import { buildWorklogComment } from "./timeService.js";
+import { buildWorklogComment, workedAt } from "./timeService.js";
 
 // Lleva a Jira, como registros de trabajo, el tiempo de una persona en una actividad. A
 // diferencia de los comentarios de Trello, tienen duración: si faltan o se repiten, los
@@ -48,7 +48,7 @@ async function sendPending(workItemId: number, userId: number): Promise<void> {
     const comment = justificacion ? buildWorklogComment(durationMinutes, justificacion, user.language) : "P3-TimeTracker";
 
     if (durationMinutes > 0) {
-      const startedAt = entry.startedAt ?? entry.createdAt;
+      const startedAt = entry.startedAt ?? workedAt(entry);
       // Pudo llegar en un intento anterior cuya respuesta se perdió.
       const worklogId =
         (await worklogs.find(item, id, startedAt, token)) ??

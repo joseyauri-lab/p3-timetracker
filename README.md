@@ -24,6 +24,7 @@ Registrar cuánto tiempo se dedica a cada tarjeta de Trello normalmente implica 
 - [`docs/openapi.yaml`](docs/openapi.yaml) — contrato de la API REST del backend (se puede abrir en [Swagger Editor](https://editor.swagger.io/) o cualquier visor de OpenAPI).
 - [`docs/guia-puesta-en-marcha.md`](docs/guia-puesta-en-marcha.md) — cómo instalar Node.js, correr el backend y el frontend, y configurar el API Key de Trello, paso a paso (ambiente de **desarrollo**).
 - [`docs/despliegue.md`](docs/despliegue.md) — cómo desplegar a **UAT y Producción** (Render + Supabase), variables de entorno por ambiente, checklist post-deploy.
+- [`docs/reportes.md`](docs/reportes.md) — los reportes semanales: cómo configurarlos y qué escriben en Google Drive.
 - [`docs/historico.md`](docs/historico.md) — cómo consultar las horas registradas antes de pasar a Supabase.
 - [`docs/guia-git-paso-a-paso.md`](docs/guia-git-paso-a-paso.md) — guía de Git usada para poner en marcha este mismo repositorio.
 - [`docs/glosario-tecnico.md`](docs/glosario-tecnico.md) — términos técnicos explicados en simple a medida que aparecen.

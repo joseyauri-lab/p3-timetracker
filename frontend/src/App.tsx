@@ -6,6 +6,8 @@ import { Board } from "./pages/Board";
 import { Boards } from "./pages/Boards";
 import { Connect } from "./pages/Connect";
 import { Privacy } from "./pages/Privacy";
+import { Reports } from "./pages/Reports";
+import { ReportSettings } from "./pages/ReportSettings";
 import { Task } from "./pages/Task";
 
 export function App() {
@@ -20,6 +22,8 @@ export function App() {
           <Route path="/boards" element={<Boards />} />
           <Route path="/boards/:boardId" element={<Board />} />
           <Route path="/boards/:boardId/cards/:cardId" element={<Task />} />
+          <Route path="/reports" element={<Reports />} />
+          <Route path="/reports/settings" element={<ReportSettings />} />
         </Route>
       </Routes>
     </LanguageProvider>

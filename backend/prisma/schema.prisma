@@ -42,13 +42,42 @@ model User {
   id          Int      @id @default(autoincrement())
   displayName String   @map("display_name") // vacío si entró con Jira (ver ADR-0013)
   language    Language @default(en)
+  personId    Int?     @map("person_id") // a nombre de quién salen sus horas en los reportes
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
+  person      ReportPerson? @relation(fields: [personId], references: [id], onDelete: SetNull)
   connections Connection[]
   sessions    Session[]
   timeEntries TimeEntry[]
 
+  @@index([personId])
   @@map("users")
+}
+
+// Persona habilitada para los reportes (ver ADR-0014). Reúne sus cuentas de Trello y de
+// Jira, que para el resto de la app son dos usuarios.
+model ReportPerson {
+  id       Int    @id @default(autoincrement())
+  fileName String @map("file_name") // con lo que empiezan sus archivos; único sin distinguir mayúsculas
+  fullName String @map("full_name") // el que aparece dentro del reporte
+
+  users User[]
+
+  @@map("report_people")
+}
+
+// Nombre oficial con el que sale en los reportes el tiempo de un tablero o, si la
+// actividad está dentro de una épica de Jira, el de esa épica.
+model ReportProject {
+  id         Int     @id @default(autoincrement())
+  boardId    Int     @map("board_id")
+  epicId     String  @default("") @map("epic_id") // vacío: las actividades sin épica
+  reportName String? @map("report_name") // null: no sale en los reportes
+
+  board Board @relation(fields: [boardId], references: [id])
+
+  @@unique([boardId, epicId])
+  @@map("report_projects")
 }
 
 // Cuenta de una persona en un proveedor. Una cuenta externa es de una sola persona.
@@ -93,7 +122,8 @@ model Board {
   name         String
   lastSyncedAt DateTime? @map("last_synced_at") @db.Timestamptz(3)
 
-  workItems WorkItem[]
+  workItems      WorkItem[]
+  reportProjects ReportProject[]
 
   @@unique([provider, site, externalId])
   @@map("boards")
@@ -109,6 +139,8 @@ model WorkItem {
   externalId   String    @map("external_id") // id de la tarjeta o actividad en el proveedor
   name         String
   listName     String?   @map("list_name") // columna de Trello o estado de Jira
+  epicId       String?   @map("epic_id") // épica de Jira; vacío si no tiene, null si no se ha consultado
+  epicName     String?   @map("epic_name")
   closed       Boolean   @default(false)
   lastSyncedAt DateTime? @map("last_synced_at") @db.Timestamptz(3)
 
@@ -128,6 +160,7 @@ model TimeEntry {
   startedAt       DateTime?     @map("started_at") @db.Timestamptz(3) // solo aplica a 'contabilizado'
   stoppedAt       DateTime?     @map("stopped_at") @db.Timestamptz(3)
   durationMinutes Int           @map("duration_minutes") // negativo si una corrección resta tiempo
+  workDate        DateTime?     @map("work_date") @db.Date // solo en 'actualizacion': día en que se trabajó
   justificacion   String? // obligatoria si tipo = 'actualizacion'
   synced          Boolean       @default(false) // si el comentario o registro de trabajo llegó al proveedor
   worklogId       String?       @map("worklog_id") // registro de trabajo creado en Jira

@@ -3,6 +3,7 @@ import type { Messages } from "./en";
 export const fr: Messages = {
   loading: "Chargement…",
   header: {
+    reports: "Rapports",
     language: "Langue",
     change: "Changer",
     signOut: "Se déconnecter",
@@ -42,6 +43,8 @@ export const fr: Messages = {
       jira: "Jira : uniquement l’identifiant de votre compte. Votre nom et votre adresse e-mail sont demandés à Jira à chaque affichage.",
       access: "L’accès que Trello ou Atlassian donne à l’application, chiffré.",
       time: "Les noms des tableaux et des tâches que vous ouvrez, vos chronomètres, vos corrections et leurs motifs.",
+      report:
+        "Si votre entreprise utilise les rapports hebdomadaires : le nom qui figure sur le vôtre et le nom officiel de chaque projet. Les rapports sont enregistrés dans le Google Drive de l’entreprise.",
       session: "Votre langue et vos sessions ouvertes.",
     },
     use: "L’application utilise ces données uniquement pour afficher vos tableaux et enregistrer votre temps dans Trello ou Jira. Elles ne sont pas vendues et il n’y a pas de publicité. Elles sont conservées chez Supabase et l’application fonctionne sur Render.",
@@ -87,6 +90,8 @@ export const fr: Messages = {
     minutes: "minutes",
     replaces:
       "Ce total remplace le vôtre. Il ne s’y ajoute pas, et le temps des autres ne change pas.",
+    date: "Jour travaillé",
+    dateHint: "Les rapports hebdomadaires comptent le changement ce jour-là.",
     reason: "Motif (obligatoire)",
     save: "Enregistrer",
     cancel: "Annuler",
@@ -113,6 +118,67 @@ export const fr: Messages = {
     expired:
       "Le chronomètre tournait depuis plus de 12 heures : il a été fermé sans ajouter de temps. Si vous avez travaillé ce temps, ajoutez-le avec « Corriger mon temps ».",
   },
+  reports: {
+    title: "Rapport hebdomadaire",
+    intro: "Heures réelles, du lundi au dimanche, heure de Vancouver.",
+    settings: "Personnes et projets",
+    notEnabled:
+      "Votre compte n’est pas encore activé pour les rapports. Adressez-vous à la personne qui les gère.",
+    code: (code) => `Code de votre compte : ${code}`,
+    noPeople:
+      "Il n’y a encore personne. Ajoutez la première personne dans « Personnes et projets ».",
+    noWeeks: "Aucune semaine ne peut encore être générée.",
+    person: "Personne",
+    week: "Semaine",
+    weekName: (week) => `Semaine ${week}`,
+    hours: "heures",
+    activeDays: "jours avec activité",
+    projects: "projets",
+    byProject: "Résumé par projet",
+    byDay: "Détail par jour",
+    empty: "Aucun temps enregistré cette semaine.",
+    openTimers: "Ces chronomètres sont encore en marche et ne sont pas inclus :",
+    unassigned:
+      "Ces tableaux ont du temps mais pas de nom officiel. La personne qui gère les rapports doit l’attribuer :",
+    negative: "Ces jours passent sous zéro. Modifiez les corrections en cause :",
+    notes: "Informations complémentaires de la semaine",
+    notesHint: "Figure dans le PDF, en anglais comme le reste. Si c’est vide, il indique « None ».",
+    download: "Télécharger le PDF",
+    publish: "Générer et mettre à jour",
+    confirm: (name) =>
+      `La feuille d’heures de ${name} sera mise à jour et le PDF enregistré dans Google Drive. Si la semaine y était déjà, elle sera remplacée.`,
+    confirmYes: "Oui, générer",
+    working: "Génération…",
+    notReady: "Google Drive n’est pas encore connecté. Vous pouvez télécharger le PDF.",
+    done: "La feuille est à jour et le PDF est enregistré.",
+    partial:
+      "La feuille est à jour, mais le PDF n’a pas pu être enregistré. Générez à nouveau pour terminer.",
+    openSheet: "Ouvrir la feuille",
+    openPdf: "Ouvrir le PDF",
+  },
+  reportSettings: {
+    back: "Rapport hebdomadaire",
+    people: "Personnes",
+    peopleHint:
+      "Le nom court commence le nom de ses fichiers. Si vous le changez, renommez aussi ses fichiers dans Drive.",
+    fileName: "Nom court pour les fichiers",
+    fullName: "Nom complet dans le rapport",
+    add: "Ajouter une personne",
+    save: "Enregistrer",
+    saved: "Enregistré",
+    accounts: "Comptes",
+    accountsHint:
+      "Choisissez à qui sont les heures de chaque compte. Une personne avec Trello et Jira a deux comptes : attribuez-lui les deux.",
+    nobody: "Hors rapports",
+    projects: "Projets",
+    projectsHint:
+      "Tableaux et epics Jira avec du temps enregistré. Écrivez le nom officiel exactement comme dans la feuille d’heures.",
+    noProjects: "Les personnes ci-dessus n’ont pas encore de temps enregistré.",
+    noEpic: "Tâches sans epic",
+    officialName: "Nom officiel",
+    include: "Dans les rapports",
+    pending: "Non attribué",
+  },
   errors: {
     network: () => "Impossible de joindre le serveur. Vérifiez votre connexion et réessayez.",
     bad_request: () => "Un problème est survenu. Rechargez la page et réessayez.",
@@ -134,6 +200,23 @@ export const fr: Messages = {
     not_your_timer: () => "Seule la personne qui a démarré un chronomètre peut l’arrêter.",
     invalid_time: () => "Indiquez les heures et les minutes en nombres entiers, à partir de 0.",
     reason_required: () => "Indiquez un motif pour enregistrer la correction.",
+    invalid_work_date: () => "Choisissez le jour travaillé, jusqu’à aujourd’hui.",
+    report_not_enabled: () => "Vous ne pouvez pas générer le rapport de cette personne.",
+    report_admin_only: () => "Seule la personne qui gère les rapports peut modifier ceci.",
+    report_week_unavailable: () => "Cette semaine ne peut pas être générée depuis l’application.",
+    report_blocked: () => "Il y a d’abord quelque chose à régler. Consultez les avis ci-dessus.",
+    report_running: () => "Ce rapport est déjà en cours de génération. Patientez un instant.",
+    report_name_taken: () => "Quelqu’un utilise déjà ce nom court.",
+    report_name_invalid: () =>
+      "Écrivez un nom. Le nom court n’accepte que des lettres, des chiffres, des espaces, des points et des traits de soulignement.",
+    report_billed: (project) =>
+      `« ${project} » est déjà marqué comme facturé et ses heures changeraient. Rien n’a été écrit dans la feuille.`,
+    report_sheet_unexpected: (place) =>
+      `La feuille d’heures n’est pas comme prévu (${place}). Rien n’a été écrit.`,
+    report_check_failed: () =>
+      "La feuille a été mise à jour, mais ses totaux ne correspondent pas au rapport. Vérifiez-la avant de l’utiliser.",
+    report_google_denied: () =>
+      "Google Drive a refusé. Vérifiez que le dossier et le logo sont partagés avec le compte des rapports.",
     internal: () => "Un problème est survenu de notre côté. Réessayez dans quelques minutes.",
   },
 };

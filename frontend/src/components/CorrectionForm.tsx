@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { useI18n } from "../i18n";
 import { ApiError, errorText } from "../lib/api";
+import { today } from "../lib/format";
 
 interface CorrectionFormProps {
   currentMinutes: number; // de esta persona
-  onSubmit: (myMinutes: number, reason: string) => Promise<void>;
+  onSubmit: (myMinutes: number, reason: string, workDate: string) => Promise<void>;
   onCancel: () => void;
 }
 
@@ -19,18 +20,20 @@ export function CorrectionForm({ currentMinutes, onSubmit, onCancel }: Correctio
   const [hours, setHours] = useState(String(Math.floor(currentMinutes / 60)));
   const [minutes, setMinutes] = useState(String(currentMinutes % 60));
   const [reason, setReason] = useState("");
+  const [workDate, setWorkDate] = useState(today);
   const [error, setError] = useState<unknown>(null);
   const [saving, setSaving] = useState(false);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!isWhole(hours) || !isWhole(minutes)) return setError(new ApiError("invalid_time"));
+    if (!workDate || workDate > today()) return setError(new ApiError("invalid_work_date"));
     if (!reason.trim()) return setError(new ApiError("reason_required"));
 
     setError(null);
     setSaving(true);
     try {
-      await onSubmit(Number(hours) * 60 + Number(minutes), reason.trim());
+      await onSubmit(Number(hours) * 60 + Number(minutes), reason.trim(), workDate);
     } catch (err) {
       setError(err); // lo escrito se conserva, para volver a intentar
       setSaving(false);
@@ -66,6 +69,17 @@ export function CorrectionForm({ currentMinutes, onSubmit, onCancel }: Correctio
         </div>
         <p className="text-sm text-ink-soft">{t.correction.replaces}</p>
       </fieldset>
+      <label className="flex flex-col items-start gap-2">
+        <span className="font-semibold">{t.correction.date}</span>
+        <input
+          type="date"
+          max={today()}
+          value={workDate}
+          onChange={(e) => setWorkDate(e.target.value)}
+          className={`min-h-12 px-3 ${inputStyle}`}
+        />
+        <span className="text-sm text-ink-soft">{t.correction.dateHint}</span>
+      </label>
       <label className="flex flex-col gap-2">
         <span className="font-semibold">{t.correction.reason}</span>
         <textarea

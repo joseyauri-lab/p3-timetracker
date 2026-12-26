@@ -145,6 +145,7 @@ detectar este tipo de error antes de que lo haga Render, un paso más tarde.
    | `TRELLO_API_KEY` | La misma API Key de Trello que usas en dev (es a nivel de aplicación, no cambia por ambiente ni por usuario final — ver §5) |
    | `TRELLO_API_SECRET` | Idem |
    | `JIRA_CLIENT_ID` / `JIRA_CLIENT_SECRET` | De la app registrada en Atlassian (§5.1). Sin ellas, Trello funciona y Jira avisa que no está lista |
+   | `GOOGLE_SERVICE_ACCOUNT_KEY`, `HOURS_DRIVE_FOLDER_ID` y las de los reportes | Opcionales: ver [`reportes.md`](reportes.md) |
    | `ENCRYPTION_KEY` | Una clave **nueva y distinta** para cada ambiente — genera cada una con `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` y nunca reutilices la de dev ni la de otro ambiente (ver [ADR-0006](adr/0006-cifrado-del-token-de-trello-en-reposo.md)) |
    | `FRONTEND_URL` | Al crear el backend todavía no existe el frontend — dejalo como `http://localhost:5173` de arranque y volvé a este paso para actualizarlo con la URL real una vez creado el Static Site (§4). No te saltes ese regreso: es a donde vuelve Trello después de autorizar, y si no empieza con `https://` la cookie de sesión queda sin protección. |
    | `PORT` | **No la agregues.** Render inyecta su propia `PORT` y controla el binding del puerto — setearla a mano puede romper el enrutamiento. `env.ts` ya lee `process.env.PORT` sin que haga falta declararla vos. |

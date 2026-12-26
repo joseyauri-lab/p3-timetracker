@@ -3,6 +3,7 @@ import { authRouter } from "./routes/auth.routes.js";
 import { boardsRouter } from "./routes/boards.routes.js";
 import { cardsRouter } from "./routes/cards.routes.js";
 import { timerRouter } from "./routes/timer.routes.js";
+import { reportsRouter } from "./routes/reports.routes.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import { loadSession } from "./middleware/session.js";
 import { apiRateLimiter, authRateLimiter } from "./middleware/rateLimit.js";
@@ -40,6 +41,7 @@ app.use("/api/auth/:provider/session", authRateLimiter);
 app.use("/api/auth", authRouter);
 app.use("/api/boards", boardsRouter);
 app.use("/api/boards", cardsRouter);
+app.use("/api/reports", reportsRouter);
 app.use("/api", timerRouter);
 
 app.use(errorHandler);
